@@ -298,11 +298,27 @@ func (n *Node) sendFile(w http.ResponseWriter, r *http.Request, rc *http.Respons
 		return
 	}
 	defer f.Close()
+	// Picking up a copy that was interrupted. The checksum covers what is sent.
+	left := fi.Size()
+	if s := r.URL.Query().Get("offset"); s != "" {
+		off, err := strconv.ParseInt(s, 10, 64)
+		if err != nil || off < 0 || off > left {
+			n.fileError(w, errBadPath)
+			return
+		}
+		if _, err := f.Seek(off, io.SeekStart); err != nil {
+			n.fileError(w, err)
+			return
+		}
+		left -= off
+		w.Header().Set("X-Offset", s)
+	}
 	h := sha256.New()
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-Size", strconv.FormatInt(fi.Size(), 10))
+	w.Header().Set("X-Modified", strconv.FormatInt(fi.ModTime().UnixMilli(), 10))
 	w.Header().Set("Trailer", "X-Sha256")
-	src := io.TeeReader(io.LimitReader(f, fi.Size()), h)
+	src := io.TeeReader(io.LimitReader(f, left), h)
 	buf := make([]byte, chunk)
 	for {
 		rc.SetWriteDeadline(time.Now().Add(stallTimeout))

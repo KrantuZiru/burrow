@@ -20,6 +20,9 @@ On Linux: `tar xzf burrow-linux.tar.gz`, then `./burrow`.
 3. Under **Shared folders**, add a folder and choose what each device may do
    with it. Until you choose, the answer is nothing.
 
+On Windows you can drag files and folders from a device's list onto the desktop,
+an Explorer folder or another program. Tick several to drag them together.
+
 Closing the window leaves Burrow in the tray. Starting it again reopens it.
 **Run on startup** is in Settings and in the tray menu. It starts the copy you
 switched it on from, so put Burrow where you want to keep it first.

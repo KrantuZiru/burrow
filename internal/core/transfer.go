@@ -152,56 +152,67 @@ func (n *Node) startQueue() {
 }
 
 // enqueue adds a job. size is -1 if it isn't known yet.
-func (n *Node) enqueue(peerID, name string, upload bool, size int64, run func(j *job) error) int {
+func (n *Node) enqueue(peerID, name string, upload bool, size int64, run func(j *job) error) {
+	j := n.newJob(peerID, name, upload, size)
+	n.add(j)
+	go n.work(j, run)
+}
+
+func (n *Node) newJob(peerID, name string, upload bool, size int64) *job {
 	ctx, cancel := context.WithCancel(n.ctx)
 	j := &job{n: n, start: make(chan struct{}), ctx: ctx, cancel: cancel}
+	j.t = Transfer{Name: name, Peer: n.peerName(peerID), Upload: upload, State: Queued, Total: max(size, 0), Sized: size >= 0}
+	return j
+}
+
+func (n *Node) add(j *job) {
 	n.xfer.mu.Lock()
 	n.xfer.next++
-	j.t = Transfer{ID: n.xfer.next, Name: name, Peer: n.peerName(peerID), Upload: upload, State: Queued, Total: max(size, 0), Sized: size >= 0}
-	id := j.t.ID
+	j.edit(func(t *Transfer) { t.ID = n.xfer.next })
 	n.xfer.jobs = append(n.xfer.jobs, j)
 	n.xfer.mu.Unlock()
 	n.changed()
-	go func() {
-		defer cancel()
-		var err error
-		select {
-		case <-j.start:
-			j.edit(func(t *Transfer) { t.State = Running; t.Started = time.Now() })
-			n.changed()
-			err = run(j)
-		case <-ctx.Done():
-			err = ctx.Err()
-		}
-		j.edit(func(t *Transfer) {
-			t.Ended = time.Now()
-			switch {
-			case err != nil && ctx.Err() != nil:
-				t.State = Cancelled
-			case err != nil:
-				t.State, t.Err = Failed, err.Error()
-			case j.failed > 0:
-				t.State = Failed
-				t.Err = fmt.Sprintf("%d of %d files didn't transfer. First problem: %v", j.failed, j.failed+t.Files, j.first)
-			default:
-				t.State = Finished
-			}
-		})
-		n.xfer.mu.Lock()
-		if j.turn { // it may have been cancelled just as its turn came
-			n.xfer.running--
-		}
-		n.xfer.pump()
-		n.xfer.mu.Unlock()
-		if f := j.t; f.State == Failed { // nothing changes it after this
-			n.logf("transfer of %q failed: %s", f.Name, f.Err)
-			if n.OnTransferFailed != nil {
-				n.OnTransferFailed()
-			}
-		}
+}
+
+func (n *Node) work(j *job, run func(j *job) error) {
+	ctx := j.ctx
+	defer j.cancel()
+	var err error
+	select {
+	case <-j.start:
+		j.edit(func(t *Transfer) { t.State = Running; t.Started = time.Now() })
 		n.changed()
-	}()
-	return id
+		err = run(j)
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+	j.edit(func(t *Transfer) {
+		t.Ended = time.Now()
+		switch {
+		case err != nil && ctx.Err() != nil:
+			t.State = Cancelled
+		case err != nil:
+			t.State, t.Err = Failed, err.Error()
+		case j.failed > 0:
+			t.State = Failed
+			t.Err = fmt.Sprintf("%d of %d files didn't transfer. First problem: %v", j.failed, j.failed+t.Files, j.first)
+		default:
+			t.State = Finished
+		}
+	})
+	n.xfer.mu.Lock()
+	if j.turn { // it may have been cancelled just as its turn came
+		n.xfer.running--
+	}
+	n.xfer.pump()
+	n.xfer.mu.Unlock()
+	if f := j.t; f.State == Failed { // nothing changes it after this
+		n.logf("transfer of %q failed: %s", f.Name, f.Err)
+		if n.OnTransferFailed != nil {
+			n.OnTransferFailed()
+		}
+	}
+	n.changed()
 }
 
 // watched counts progress, and cancels the transfer if it stalls.
@@ -245,9 +256,7 @@ func retry(j *job, do func(again bool) error) error {
 	for i := 0; ; i++ {
 		before := func() (d int64) { j.edit(func(t *Transfer) { d = t.Done }); return }()
 		err := do(i > 0)
-		var ae *apiError
-		var pe *os.PathError
-		if err == nil || i == len(retryWaits) || j.ctx.Err() != nil || errors.As(err, &ae) || errors.As(err, &pe) || errors.Is(err, ErrWrongDevice) {
+		if err == nil || i == len(retryWaits) || j.ctx.Err() != nil || !retryable(err) {
 			return err
 		}
 		j.n.logf("trying again: %v", err)
@@ -258,6 +267,12 @@ func retry(j *job, do func(again bool) error) error {
 			return j.ctx.Err()
 		}
 	}
+}
+
+func retryable(err error) bool {
+	var ae *apiError
+	var pe *os.PathError
+	return !errors.As(err, &ae) && !errors.As(err, &pe) && !errors.Is(err, ErrWrongDevice) && !errors.Is(err, errChanged)
 }
 
 // fatal reports whether carrying on with the remaining files is pointless.
@@ -305,43 +320,9 @@ func (n *Node) download(j *job, peerID, share, dir string, top Entry) error {
 		return err
 	}
 
-	// List the whole tree first so the progress bar is honest. The other
-	// device's names are only ever sent back to it; local names are made fresh.
-	type folder struct {
-		remote  string
-		parent  int
-		entries []Entry
-		local   string
-	}
-	tree := []folder{{remote: from, parent: -1}}
-	for i := 0; i < len(tree); i++ {
-		var list []Entry
-		err := retry(j, func(bool) (err error) {
-			list, err = n.list(j.ctx, slowCall, peerID, share, tree[i].remote)
-			return err
-		})
-		if err != nil {
-			if i == 0 || fatal(j, err) {
-				return err
-			}
-			j.fail(path.Base(tree[i].remote), err)
-			continue
-		}
-		depth := 0
-		for p := i; p >= 0; p = tree[p].parent {
-			depth++
-		}
-		if depth > maxDepth || len(tree) > 200_000 {
-			return errors.New("that folder is nested too deeply or has too many subfolders")
-		}
-		tree[i].entries = list
-		for _, e := range list {
-			if e.Dir {
-				tree = append(tree, folder{remote: path.Join(tree[i].remote, e.Name), parent: i})
-			} else {
-				j.edit(func(t *Transfer) { t.Total += max(e.Size, 0) })
-			}
-		}
+	tree, err := n.walk(j, peerID, share, from)
+	if err != nil {
+		return err
 	}
 	j.edit(func(t *Transfer) { t.Sized = true })
 	for i := range tree {
@@ -373,6 +354,50 @@ func (n *Node) download(j *job, peerID, share, dir string, top Entry) error {
 		}
 	}
 	return nil
+}
+
+// folder is one folder of a remote tree, in an order where parents come first.
+type folder struct {
+	remote  string
+	parent  int // index, or -1 for the top
+	entries []Entry
+	local   string
+}
+
+// walk lists a whole tree first, so that the progress bar is honest. The other
+// device's names are only ever sent back to it; local names are made fresh.
+func (n *Node) walk(j *job, peerID, share, from string) ([]folder, error) {
+	tree := []folder{{remote: from, parent: -1}}
+	for i := 0; i < len(tree); i++ {
+		var list []Entry
+		err := retry(j, func(bool) (err error) {
+			list, err = n.list(j.ctx, slowCall, peerID, share, tree[i].remote)
+			return err
+		})
+		if err != nil {
+			if i == 0 || fatal(j, err) {
+				return nil, err
+			}
+			j.fail(path.Base(tree[i].remote), err)
+			continue
+		}
+		depth := 0
+		for p := i; p >= 0; p = tree[p].parent {
+			depth++
+		}
+		if depth > maxDepth || len(tree) > 200_000 {
+			return nil, errors.New("that folder is nested too deeply or has too many subfolders")
+		}
+		tree[i].entries = list
+		for _, e := range list {
+			if e.Dir {
+				tree = append(tree, folder{remote: path.Join(tree[i].remote, e.Name), parent: i})
+			} else {
+				j.edit(func(t *Transfer) { t.Total += max(e.Size, 0) })
+			}
+		}
+	}
+	return tree, nil
 }
 
 func (n *Node) fetch(j *job, peerID, share, from string, root *os.Root, dir string, e Entry) (name string, err error) {

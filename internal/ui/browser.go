@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"burrow/internal/core"
+	"burrow/internal/dragout"
 	"burrow/internal/platform"
 )
 
@@ -74,8 +75,12 @@ func newBrowser(u *UI) *browser {
 	}, func() fyne.CanvasObject {
 		// Rows keep the column width of this sample text.
 		info := widget.NewLabelWithStyle("2026-12-28 23:58   888 MB", fyne.TextAlignTrailing, fyne.TextStyle{})
-		return listRow(container.NewBorder(nil, nil, container.NewHBox(widget.NewCheck("", nil), widget.NewIcon(theme.FileIcon())),
+		row := listRow(container.NewBorder(nil, nil, container.NewHBox(widget.NewCheck("", nil), widget.NewIcon(theme.FileIcon())),
 			info, clipped("name")))
+		if dragout.Supported {
+			return newDragRow(row)
+		}
+		return row
 	}, b.row)
 	b.list.OnSelected = func(i widget.ListItemID) { b.list.UnselectAll(); b.tapped(i) }
 
@@ -105,6 +110,14 @@ func (p place) upload(u *UI, paths []string) {
 }
 
 func (b *browser) row(i widget.ListItemID, o fyne.CanvasObject) {
+	if r, ok := o.(*dragRow); ok {
+		o = r.content
+		r.start, r.tap = func() {}, func() { b.tapped(i) }
+		if b.share != nil && i < len(b.items) {
+			e := b.items[i]
+			r.start = func() { b.dragOut(e) }
+		}
+	}
 	c := rowContent(o)
 	name, left, info := c.Objects[0].(*widget.Label), c.Objects[1].(*fyne.Container), c.Objects[2].(*widget.Label)
 	check, icon := left.Objects[0].(*widget.Check), left.Objects[1].(*widget.Icon)
