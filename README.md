@@ -1,0 +1,71 @@
+# Burrow
+
+Share folders between your own devices, directly over your local network. No
+cloud, no accounts, no Windows file sharing.
+
+## Using it
+
+1. Run Burrow on two devices. The first run asks for a name, and on Windows
+   for admin permission once, to add a firewall rule.
+2. On one, click **Allow pairing**. On the other, click **Pair** next to its
+   name. Check that both show the same code and confirm on both.
+3. Under **Shared folders**, add a folder and choose what each device may do
+   with it. Until you choose, the answer is nothing.
+
+Closing the window leaves Burrow in the tray. Starting it again reopens it.
+
+## Choosing platforms
+
+`platforms.json` says what gets built:
+
+```json
+{ "windows": true, "linux": true, "macos": false, "android": false }
+```
+
+Run `build.cmd` (Windows) or `go run ./tools/build`. Results go to `dist/`.
+
+| Platform | Where it can be built | State |
+|---|---|---|
+| Windows | Windows with Go and gcc | built and tested |
+| Linux | Linux, or the GitHub workflow | core compiles; app not built or run yet |
+| macOS | a Mac, or the GitHub workflow | core compiles; app not built or run yet |
+| Android | anywhere with the SDK and NDK, or the workflow | experimental, not built or run yet; can't share whole folders from the phone |
+
+Linux needs: `gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev`.
+The GitHub workflow reads the same file, so the switches work there too.
+
+## Security
+
+- **Finding devices** (UDP 47801) reveals only a name, an ID and a port, and is
+  never trusted. Share names are only told to devices that have access.
+- **Identity** is an Ed25519 key made on first run. Windows encrypts it for your
+  user account. On other systems it is a file only your user can read.
+- **Pairing** compares a 6-digit code on both screens. Each side commits to its
+  random numbers before seeing the other's, so someone in the middle can't
+  search for a matching code. It only works for 5 minutes after you allow it,
+  for at most 5 attempts.
+- **Connections** (TCP 47800) use TLS 1.3 with both keys checked. If a device's
+  key isn't the one you paired with, the connection is refused.
+- **Access** is per folder and per device. Removing it stops transfers that are
+  already running.
+- **Folder escapes** are blocked twice: names are checked, and files are opened
+  through Go's `os.Root`, which won't follow links out of the folder.
+- **Received files** are checksummed, never replace an existing file, and are
+  never opened. Remote deletes move to a hidden `.burrow-trash` folder in the
+  share. Nothing empties it automatically.
+- Connections from internet addresses are dropped.
+
+It can't protect you from one of your own paired devices being hacked: it could
+do whatever you allowed it to do. Give "add and delete" access sparingly.
+
+`burrow.log`, in the settings folder, records pairings, uploads, deletes and
+blocked requests.
+
+## Credits
+
+Art by Lilith.
+
+## Tests
+
+`go test ./...` runs real devices against each other on loopback, including
+hostile ones.

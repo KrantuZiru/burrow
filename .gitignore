@@ -1,0 +1,9 @@
+/dist/
+*.exe
+*.apk
+*.log
+*.syso
+# never commit a device's private key or settings
+identity.key
+config.json
+/testdata-*/
