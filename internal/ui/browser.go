@@ -436,11 +436,11 @@ func newSettings(u *UI) *settingsTab {
 	}
 	s.name.OnSubmitted = func(string) { saveName() }
 
-	s.start = widget.NewCheck("Start Burrow when I sign in", nil)
+	s.start = widget.NewCheck("Run on startup", nil)
 	s.start.SetChecked(platform.Autostart())
 	s.start.OnChanged = func(on bool) {
 		if on != platform.Autostart() {
-			u.fail(platform.SetAutostart(on))
+			u.setStartup(on)
 		}
 	}
 	if !platform.CanAutostart {
@@ -513,7 +513,7 @@ func (s *settingsTab) checkNetwork() {
 func (u *UI) welcome() {
 	name := widget.NewEntry()
 	name.SetText(u.node.Config().Name)
-	start := widget.NewCheck("Start Burrow when I sign in", nil)
+	start := widget.NewCheck("Run on startup", nil)
 	start.SetChecked(true)
 	items := []fyne.CanvasObject{wrapped("Burrow shares folders between your own devices, directly over your local network. Nothing is shared until you pair a device and give it access."),
 		heading("What should other devices call this one?"), name}
@@ -529,9 +529,8 @@ func (u *UI) welcome() {
 		u.fail(u.node.SetName(name.Text))
 		u.settings.name.SetText(u.node.Config().Name)
 		if platform.CanAutostart {
-			u.fail(platform.SetAutostart(start.Checked))
+			u.setStartup(start.Checked)
 		}
-		u.settings.start.SetChecked(platform.Autostart())
 		u.fail(u.node.FinishSetup())
 		// Add the rule before listening, or Windows shows its own popup first.
 		go func() {

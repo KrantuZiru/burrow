@@ -31,3 +31,30 @@ jobs:
         with:
           name: burrow-${{ matrix.platform }}
           path: dist/${{ matrix.platform }}
+  # Pushing a tag such as v0.1.0 publishes a release with every platform.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: in }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          [ ! -d in/burrow-windows ] || cp in/burrow-windows/burrow.exe out/burrow.exe
+          if [ -d in/burrow-linux ]; then
+            chmod +x in/burrow-linux/burrow
+            tar czf out/burrow-linux.tar.gz -C in/burrow-linux burrow
+          fi
+          if [ -d in/burrow-macos ]; then
+            chmod -R +x in/burrow-macos/Burrow.app/Contents/MacOS
+            tar czf out/burrow-macos.tar.gz -C in/burrow-macos Burrow.app
+          fi
+          [ ! -d in/burrow-android ] || cp in/burrow-android/Burrow.apk out/burrow.apk
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Burrow ${GITHUB_REF_NAME#v}" --generate-notes \
+            --notes "**Windows:** burrow.exe. It isn't signed, so if Windows warns about an unknown app, choose More info, then Run anyway. Put it where you want to keep it before the first run. **Linux:** burrow-linux.tar.gz"

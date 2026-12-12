@@ -3,6 +3,14 @@
 Share folders between your own devices, directly over your local network. No
 cloud, no accounts, no Windows file sharing.
 
+## Download
+
+Get it from [Releases](https://github.com/KrantuZiru/burrow/releases/latest).
+The Windows file isn't signed, so Windows may warn about an unknown app:
+choose **More info**, then **Run anyway**.
+
+On Linux: `tar xzf burrow-linux.tar.gz`, then `./burrow`.
+
 ## Using it
 
 1. Run Burrow on two devices. The first run asks for a name, and on Windows
@@ -13,6 +21,8 @@ cloud, no accounts, no Windows file sharing.
    with it. Until you choose, the answer is nothing.
 
 Closing the window leaves Burrow in the tray. Starting it again reopens it.
+**Run on startup** is in Settings and in the tray menu. It starts the copy you
+switched it on from, so put Burrow where you want to keep it first.
 
 ## Choosing platforms
 

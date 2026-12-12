@@ -47,6 +47,7 @@ type UI struct {
 	transfers *transferList
 	settings  *settingsTab
 	pauseItem *fyne.MenuItem
+	startItem *fyne.MenuItem
 	trayMenu  *fyne.Menu
 
 	pending atomic.Bool
@@ -169,6 +170,11 @@ func (u *UI) build() {
 	if d, ok := u.app.(desktop.App); ok {
 		u.pauseItem = fyne.NewMenuItem("Pause sharing", u.togglePause)
 		u.trayMenu = fyne.NewMenu("Burrow", fyne.NewMenuItem("Open Burrow", u.show), u.pauseItem)
+		if platform.CanAutostart {
+			u.startItem = fyne.NewMenuItem("Run on startup", func() { u.setStartup(!platform.Autostart()) })
+			u.startItem.Checked = platform.Autostart()
+			u.trayMenu.Items = append(u.trayMenu.Items, u.startItem)
+		}
 		d.SetSystemTrayIcon(Icon)
 		d.SetSystemTrayMenu(u.trayMenu) // adds Quit by itself
 		u.win.SetCloseIntercept(u.win.Hide)
@@ -209,6 +215,19 @@ func (u *UI) refresh() {
 			u.trayMenu.Refresh()
 		}
 	}
+}
+
+// setStartup turns "Run on startup" on or off, and makes the checkbox and the
+// tray menu show what really happened.
+func (u *UI) setStartup(on bool) {
+	err := platform.SetAutostart(on)
+	now := platform.Autostart()
+	u.settings.start.SetChecked(now)
+	if u.startItem != nil {
+		u.startItem.Checked = now
+		u.trayMenu.Refresh()
+	}
+	u.fail(err)
 }
 
 func (u *UI) togglePause() {
