@@ -27,7 +27,7 @@ Run `build.cmd` (Windows) or `go run ./tools/build`. Results go to `dist/`.
 | Platform | Where it can be built | State |
 |---|---|---|
 | Windows | Windows with Go and gcc | built and tested |
-| Linux | Linux, or the GitHub workflow | core compiles; app not built or run yet |
+| Linux | Linux, or the GitHub workflow | built and core tests pass on GitHub; the app itself not tried yet |
 | macOS | a Mac, or the GitHub workflow | core compiles; app not built or run yet |
 | Android | anywhere with the SDK and NDK, or the workflow | experimental, not built or run yet; can't share whole folders from the phone |
 
