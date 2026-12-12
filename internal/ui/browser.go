@@ -74,8 +74,8 @@ func newBrowser(u *UI) *browser {
 	}, func() fyne.CanvasObject {
 		// Rows keep the column width of this sample text.
 		info := widget.NewLabelWithStyle("2026-12-28 23:58   888 MB", fyne.TextAlignTrailing, fyne.TextStyle{})
-		return container.NewBorder(nil, nil, container.NewHBox(widget.NewCheck("", nil), widget.NewIcon(theme.FileIcon())),
-			info, clipped("name"))
+		return listRow(container.NewBorder(nil, nil, container.NewHBox(widget.NewCheck("", nil), widget.NewIcon(theme.FileIcon())),
+			info, clipped("name")))
 	}, b.row)
 	b.list.OnSelected = func(i widget.ListItemID) { b.list.UnselectAll(); b.tapped(i) }
 
@@ -105,7 +105,7 @@ func (p place) upload(u *UI, paths []string) {
 }
 
 func (b *browser) row(i widget.ListItemID, o fyne.CanvasObject) {
-	c := o.(*fyne.Container)
+	c := rowContent(o)
 	name, left, info := c.Objects[0].(*widget.Label), c.Objects[1].(*fyne.Container), c.Objects[2].(*widget.Label)
 	check, icon := left.Objects[0].(*widget.Check), left.Objects[1].(*widget.Icon)
 	check.OnChanged = nil
@@ -200,7 +200,7 @@ func (b *browser) peerChanged() {
 	}
 	if on := b.u.node.Status(b.peer).Online; on != b.online {
 		b.online = on
-		if on {
+		if on && len(b.items)+len(b.shares) == 0 { // don't disturb a list someone is using
 			b.reload()
 		}
 	}

@@ -310,6 +310,7 @@ type tabs struct {
 	heads    []*tabHead
 	pages    []fyne.CanvasObject
 	selected int
+	row      *fyne.Container
 }
 
 func newTabs() *tabs { return &tabs{} }
@@ -324,6 +325,7 @@ func (t *tabs) add(title string, page fyne.CanvasObject) {
 
 func (t *tabs) build() fyne.CanvasObject {
 	row := container.New(tightRow{})
+	t.row = row
 	for _, h := range t.heads {
 		row.Add(h)
 	}
@@ -335,6 +337,14 @@ func (t *tabs) build() fyne.CanvasObject {
 	t.view = container.New(tabLayout{}, top, frame(body, colBG, false, 6))
 	t.SelectIndex(0)
 	return t.view
+}
+
+func (t *tabs) rename(i int, title string) {
+	if h := t.heads[i]; h.title != title {
+		h.title = title
+		h.Refresh()
+		t.row.Refresh()
+	}
 }
 
 func (t *tabs) SelectedIndex() int { return t.selected }
@@ -438,7 +448,7 @@ func (r *tabRenderer) Refresh() {
 		r.fill.FillColor, r.text.Color, r.b.top.StrokeColor = colSelect, colWhite, colOrange
 	}
 	r.b.left.StrokeColor = r.b.top.StrokeColor
-	r.text.TextSize = theme.TextSize()
+	r.text.Text, r.text.TextSize = r.h.title, theme.TextSize()
 	for _, o := range r.Objects() {
 		o.Refresh()
 	}

@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"math"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/ncruces/zenity"
 
 	"burrow/internal/core"
 	"burrow/internal/platform"
@@ -51,6 +53,7 @@ type UI struct {
 	trayMenu  *fyne.Menu
 
 	pending atomic.Bool
+	focused bool // the window is in front
 	picking bool // a system file picker is open
 }
 
@@ -60,6 +63,7 @@ func Run(a fyne.App, node *core.Node, hidden bool, ready func(show func())) {
 	u := &UI{app: a, node: node, win: a.NewWindow("Burrow")}
 	u.build()
 	node.OnChange = u.changed
+	node.OnTransferFailed = func() { fyne.Do(u.transfers.failed) }
 	node.OnPairRequest = func(r *core.PairRequest) { fyne.Do(func() { u.incomingPair(r) }) }
 	ready(func() { fyne.Do(u.show) })
 	if node.Config().SetupDone {
@@ -165,6 +169,8 @@ func (u *UI) build() {
 	u.win.SetContent(container.NewBorder(container.NewVBox(strip(u.title, u.online, buttons...), container.NewGridWrap(fyne.NewSize(1, 2))), nil, nil, nil, u.tabs.build()))
 	u.win.Resize(fyne.NewSize(960, 640))
 	u.win.CenterOnScreen()
+	u.app.Lifecycle().SetOnEnteredForeground(func() { u.focused = true })
+	u.app.Lifecycle().SetOnExitedForeground(func() { u.focused = false })
 	u.win.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) { u.browser.dropped(uris) })
 
 	if d, ok := u.app.(desktop.App); ok {
@@ -248,6 +254,15 @@ func heading(s string) *widget.Label {
 	l.TextStyle.Bold = true
 	l.Importance = widget.WarningImportance // the accent colour
 	return l
+}
+
+// listRow keeps a list's rows clear of its scrollbar, which is drawn on top.
+func listRow(row fyne.CanvasObject) fyne.CanvasObject {
+	return container.New(layout.NewCustomPaddedLayout(0, 0, 0, 16), row)
+}
+
+func rowContent(o fyne.CanvasObject) *fyne.Container {
+	return o.(*fyne.Container).Objects[0].(*fyne.Container)
 }
 
 // scrollPage scrolls a page and leaves room beside it for the scrollbar.
@@ -501,19 +516,26 @@ type transferList struct {
 	empty *blank
 	items []core.Transfer
 	live  bool
+
+	total, counts *widget.Label // the summary above the list
+	speed         speedometer
+	unseen        int // failures since the tab was last open
+	notify        *time.Timer
 }
 
 func newTransferList(u *UI) *transferList {
 	t := &transferList{u: u, empty: newBlank()}
 	t.empty.say("Nothing yet. Downloads and uploads show up here.", true)
 	t.list = widget.NewList(func() int { return len(t.items) }, func() fyne.CanvasObject {
-		return container.NewBorder(nil, nil, widget.NewIcon(theme.DownloadIcon()), newButton("", theme.CancelIcon(), nil),
-			container.NewVBox(clipped("name"), newBar(), clipped("detail")))
+		return listRow(container.NewBorder(nil, nil, widget.NewIcon(theme.DownloadIcon()), newButton("", theme.CancelIcon(), nil),
+			container.NewVBox(clipped("name"), newBar(), clipped("detail"))))
 	}, t.row)
-	t.view = container.NewBorder(container.NewHBox(
+	t.total, t.counts = heading(""), clipped("")
+	t.view = container.NewBorder(container.NewVBox(container.NewHBox(
 		newButton("Open download folder", theme.FolderOpenIcon(), func() { u.fail(platform.OpenFolder(u.node.Config().DownloadDir)) }),
 		layout.NewSpacer(),
 		newButton("Clear finished", theme.ContentClearIcon(), u.node.ClearTransfers)),
+		container.NewBorder(nil, nil, t.total, nil, t.counts)),
 		nil, nil, nil, sunken(container.NewStack(t.list, t.empty.view)))
 	return t
 }
@@ -523,7 +545,7 @@ func (t *transferList) row(i widget.ListItemID, o fyne.CanvasObject) {
 		return
 	}
 	x := t.items[i]
-	c := o.(*fyne.Container)
+	c := rowContent(o)
 	mid := c.Objects[0].(*fyne.Container)
 	icon, btn := c.Objects[1].(*widget.Icon), c.Objects[2].(*button)
 	dir := "from"
@@ -546,11 +568,15 @@ func (t *transferList) row(i widget.ListItemID, o fyne.CanvasObject) {
 	switch x.State {
 	case core.Running:
 		detail = size(x.Done) + " of " + size(x.Total)
+		if !x.Sized {
+			detail = "Looking through the folder..."
+			break
+		}
 		if s := time.Since(x.Started).Seconds(); s > 1 {
 			rate := float64(x.Done) / s
 			detail += ", " + size(int64(rate)) + "/s"
 			if rate > 0 && x.Total > x.Done {
-				detail += ", " + (time.Duration(float64(x.Total-x.Done)/rate) * time.Second).String() + " left"
+				detail += ", " + span(float64(x.Total-x.Done)/rate) + " left"
 			}
 		}
 	case core.Failed:
@@ -570,11 +596,15 @@ func (t *transferList) row(i widget.ListItemID, o fyne.CanvasObject) {
 		l.Importance = widget.DangerImportance
 	}
 	l.SetText(detail)
+	had := btn.Visible()
 	if x.State == core.Queued || x.State == core.Running {
 		btn.OnTapped = func() { t.u.node.CancelTransfer(x.ID) }
 		btn.Show()
 	} else {
 		btn.Hide()
+	}
+	if btn.Visible() != had { // let the rest of the row use the space, or give it back
+		c.Refresh()
 	}
 }
 
@@ -589,13 +619,148 @@ func (t *transferList) refresh() {
 	} else {
 		t.empty.view.Hide()
 	}
+	s := summarize(t.items, t.speed.rate())
+	t.total.SetText(s.total)
+	t.counts.SetText(s.counts)
+	t.view.Refresh()
 	t.list.Refresh()
 }
 
 func (t *transferList) tick() {
+	t.speed.sample(time.Now(), t.u.node.Moved())
 	if t.live {
 		t.refresh()
 	}
+	if t.unseen > 0 && t.u.tabs.SelectedIndex() == 2 && t.u.focused {
+		t.unseen = 0
+		t.badge()
+	}
+}
+
+// failed is called for every failed transfer. A burst of them makes only one
+// notification.
+func (t *transferList) failed() {
+	t.unseen++
+	t.badge()
+	if t.notify != nil {
+		return
+	}
+	t.notify = time.AfterFunc(3*time.Second, func() {
+		fyne.Do(func() {
+			t.notify = nil
+			if t.unseen > 0 {
+				notify(failureText(t.unseen))
+			}
+		})
+	})
+}
+
+func (t *transferList) badge() {
+	title := "Transfers"
+	if t.unseen > 0 {
+		title = fmt.Sprintf("Transfers (%d failed)", t.unseen)
+	}
+	t.u.tabs.rename(2, title)
+}
+
+func failureText(n int) string {
+	if n == 1 {
+		return "A transfer failed. Open the Transfers tab in Burrow to see why."
+	}
+	return fmt.Sprintf("%d transfers failed. Open the Transfers tab in Burrow to see why.", n)
+}
+
+// notify shows a system notification. Only pass it fixed text: some systems
+// build these by running a script, and names from other devices could be
+// crafted to break out of it.
+func notify(text string) {
+	go func() {
+		if err := zenity.Notify(text, zenity.Title("Burrow"), zenity.WarningIcon); err != nil {
+			fyne.Do(func() { fyne.CurrentApp().SendNotification(fyne.NewNotification("Burrow", text)) })
+		}
+	}()
+}
+
+// speedometer works out the speed over the last few seconds.
+type speedometer struct {
+	at    []time.Time
+	moved []int64
+}
+
+const speedWindow = 8 * time.Second
+
+func (s *speedometer) sample(now time.Time, moved int64) {
+	s.at, s.moved = append(s.at, now), append(s.moved, moved)
+	for len(s.at) > 2 && now.Sub(s.at[1]) >= speedWindow {
+		s.at, s.moved = s.at[1:], s.moved[1:]
+	}
+}
+
+func (s *speedometer) rate() float64 {
+	n := len(s.at) - 1
+	if n < 1 {
+		return 0
+	}
+	d := s.at[n].Sub(s.at[0]).Seconds()
+	if d <= 0 {
+		return 0
+	}
+	return float64(s.moved[n]-s.moved[0]) / d
+}
+
+type summary struct{ total, counts string }
+
+func summarize(items []core.Transfer, rate float64) summary {
+	n := map[core.State]int{}
+	var left int64
+	unsized := false
+	for _, x := range items {
+		n[x.State]++
+		if x.State == core.Running || x.State == core.Queued {
+			left += max(x.Total-x.Done, 0)
+			unsized = unsized || !x.Sized
+		}
+	}
+	var s summary
+	if busy := n[core.Running] + n[core.Queued]; busy > 0 {
+		s.total = "Working out the time left..."
+		if rate >= 1000 && left > 0 {
+			s.total = span(float64(left)/rate) + " left"
+			if unsized { // a waiting folder isn't measured until its turn
+				s.total = "At least " + s.total
+			}
+			s.total += "  at  " + size(int64(rate)) + "/s"
+		}
+		s.counts = size(left) + " to go"
+	} else if len(items) > 0 {
+		s.total = "Nothing running"
+	}
+	for _, c := range []struct {
+		state core.State
+		word  string
+	}{{core.Running, "running"}, {core.Queued, "waiting"}, {core.Finished, "done"}, {core.Failed, "failed"}, {core.Cancelled, "cancelled"}} {
+		if n[c.state] > 0 {
+			if s.counts != "" {
+				s.counts += ", "
+			}
+			s.counts += fmt.Sprintf("%d %s", n[c.state], c.word)
+		}
+	}
+	return s
+}
+
+// span writes a number of seconds the way you'd say it.
+func span(sec float64) string {
+	s := int64(math.Ceil(sec))
+	switch {
+	case s < 60:
+		return fmt.Sprintf("%d sec", max(s, 1))
+	case s < 3600:
+		return fmt.Sprintf("%d min %d sec", s/60, s%60)
+	case s < 100*3600:
+		return fmt.Sprintf("%d h %d min", s/3600, s%3600/60)
+	}
+	return "Days"
 }
 
 func size(n int64) string {

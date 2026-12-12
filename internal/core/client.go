@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -58,41 +59,78 @@ func (c *peerClient) peerID() string   { c.mu.Lock(); defer c.mu.Unlock(); retur
 func (c *peerClient) lastAddr() string { c.mu.Lock(); defer c.mu.Unlock(); return c.last }
 func (c *peerClient) close()           { c.tr.CloseIdleConnections() }
 
+var errSlow = errors.New("the other device took too long to answer")
+
 var errUnreachable = errors.New("can't reach that device. Check that Burrow is running on it and that its firewall allows Burrow")
 
-// dial tries each known address. Addresses come from unauthenticated
-// broadcasts, so a wrong one is expected and simply skipped.
+const (
+	dialTimeout = 10 * time.Second
+	dialStagger = 250 * time.Millisecond
+)
+
+// dial tries the known addresses almost at once and keeps the first that turns
+// out to be the right device, starting with the one that worked last time.
+// Addresses come from unauthenticated broadcasts, and a device can have dead
+// ones (a VPN, say), so a wrong one is expected and must not cost time.
 func (c *peerClient) dial(ctx context.Context, conf *tls.Config) (net.Conn, error) {
-	result := errUnreachable
-	for _, a := range c.addrs() {
-		conn, err := func() (net.Conn, error) {
-			ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-			defer cancel()
+	addrs := c.addrs()
+	last := c.lastAddr()
+	sort.SliceStable(addrs, func(i, j int) bool { return addrs[i] == last && addrs[j] != last })
+	if len(addrs) == 0 {
+		return nil, errUnreachable
+	}
+	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel() // also stops the attempts that lost
+	type result struct {
+		conn net.Conn
+		addr string
+		err  error
+	}
+	results := make(chan result, len(addrs))
+	for i, a := range addrs {
+		go func() {
+			select {
+			case <-time.After(time.Duration(i) * dialStagger):
+			case <-ctx.Done():
+				results <- result{err: ctx.Err()}
+				return
+			}
 			raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", a)
 			if err != nil {
-				return nil, err
+				results <- result{err: err}
+				return
 			}
 			tc := tls.Client(raw, conf)
 			if err := tc.HandshakeContext(ctx); err != nil {
 				raw.Close()
-				return nil, err
+				results <- result{err: err}
+				return
 			}
-			return tc, nil
+			results <- result{conn: tc, addr: a}
 		}()
-		if err == nil {
-			c.mu.Lock()
-			c.last = a
-			c.mu.Unlock()
-			return conn, nil
-		}
-		if errors.Is(err, ErrWrongDevice) {
-			result = ErrWrongDevice
-		}
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
 	}
-	return nil, result
+	failure := errUnreachable
+	for n := len(addrs); n > 0; n-- {
+		r := <-results
+		if r.err != nil {
+			if errors.Is(r.err, ErrWrongDevice) {
+				failure = ErrWrongDevice
+			}
+			continue
+		}
+		c.mu.Lock()
+		c.last = r.addr
+		c.mu.Unlock()
+		go func(left int) { // a second one may have connected at the same moment
+			for ; left > 0; left-- {
+				if r := <-results; r.conn != nil {
+					r.conn.Close()
+				}
+			}
+		}(n - 1)
+		return r.conn, nil
+	}
+	return nil, failure
 }
 
 // apiError is a refusal from the other device, as opposed to a lost connection.
@@ -110,6 +148,9 @@ func (c *peerClient) do(req *http.Request) (*http.Response, error) {
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = errSlow
 		}
 		return nil, err
 	}
@@ -147,14 +188,20 @@ func (c *peerClient) call(ctx context.Context, path string, q url.Values, in, ou
 		return err
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if errors.Is(err, context.DeadlineExceeded) {
+		return errSlow
+	}
 	if err != nil || out == nil {
 		return err
 	}
 	return json.Unmarshal(b, out)
 }
 
-const quickCall = 20 * time.Second
+const (
+	quickCall = 30 * time.Second // someone is looking at the window
+	slowCall  = 2 * time.Minute  // part of a transfer, so the disk may be busy
+)
 
 func (n *Node) Shares(peerID string) ([]RemoteShare, error) {
 	ctx, cancel := context.WithTimeout(n.ctx, quickCall)
@@ -168,7 +215,11 @@ func (n *Node) Shares(peerID string) ([]RemoteShare, error) {
 }
 
 func (n *Node) List(ctx context.Context, peerID, share, path string) ([]Entry, error) {
-	ctx, cancel := context.WithTimeout(ctx, quickCall)
+	return n.list(ctx, quickCall, peerID, share, path)
+}
+
+func (n *Node) list(ctx context.Context, limit time.Duration, peerID, share, path string) ([]Entry, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	var out []Entry
 	err := n.client(peerID).call(ctx, "/v1/list", url.Values{"share": {share}, "path": {path}}, nil, &out)
@@ -176,10 +227,20 @@ func (n *Node) List(ctx context.Context, peerID, share, path string) ([]Entry, e
 }
 
 func (n *Node) Mkdir(ctx context.Context, peerID, share, dir, name string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, quickCall)
+	return n.mkdir(ctx, quickCall, peerID, share, dir, name, false)
+}
+
+// mkdir with reuse accepts a folder that already exists, which makes it safe
+// to repeat when an answer got lost.
+func (n *Node) mkdir(ctx context.Context, limit time.Duration, peerID, share, dir, name string, reuse bool) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
+	q := url.Values{"share": {share}, "path": {dir}, "name": {name}}
+	if reuse {
+		q.Set("reuse", "1")
+	}
 	var out nameMsg
-	err := n.client(peerID).call(ctx, "/v1/mkdir", url.Values{"share": {share}, "path": {dir}, "name": {name}}, struct{}{}, &out)
+	err := n.client(peerID).call(ctx, "/v1/mkdir", q, struct{}{}, &out)
 	return out.Name, err
 }
 

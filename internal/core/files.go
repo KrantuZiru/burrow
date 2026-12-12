@@ -28,11 +28,12 @@ const (
 	ownPrefix = ".burrow-"
 	trashDir  = ".burrow-trash"
 	maxDepth  = 64
-	maxList   = 50_000
+	maxList   = 200_000
 )
 
 var (
 	errBadPath = errors.New("that path isn't allowed")
+	errTooMany = errors.New("that folder has too many items in it")
 	errCorrupt = errors.New("the file arrived damaged and was discarded")
 )
 
@@ -164,17 +165,26 @@ func listDir(root *os.Root, dir string) ([]Entry, error) {
 		return nil, err
 	}
 	defer f.Close()
-	names, err := f.Readdirnames(maxList)
+	found, err := f.ReadDir(maxList + 1)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, err
 	}
-	out := make([]Entry, 0, len(names))
-	for _, name := range names {
+	if len(found) > maxList { // never pretend a shortened list is all of it
+		return nil, errTooMany
+	}
+	out := make([]Entry, 0, len(found))
+	for _, d := range found {
+		name := d.Name()
 		if !nameOK(name) {
 			continue
 		}
-		// Links that leave the share fail here, so they aren't even listed.
-		fi, err := root.Stat(filepath.Join(dir, name))
+		// Ordinary files and folders come with their details, which is far
+		// faster than opening each one. Anything else is followed, and links
+		// that leave the share fail there, so they aren't even listed.
+		fi, err := d.Info()
+		if err == nil && !fi.IsDir() && !fi.Mode().IsRegular() {
+			fi, err = root.Stat(filepath.Join(dir, name))
+		}
 		if err != nil || !(fi.IsDir() || fi.Mode().IsRegular()) {
 			continue
 		}
@@ -233,6 +243,21 @@ func unique(root *os.Root, dir, name string, isDir bool, try func(p string) erro
 		return cand, err
 	}
 	return "", errors.New("too many files with the same name")
+}
+
+// mkdirReuse makes a folder, or uses the one that is already there. It is for
+// folders inside one that this same transfer just made.
+func mkdirReuse(root *os.Root, dir, name string) (string, error) {
+	name = portableName(name)
+	p := filepath.Join(dir, name)
+	err := root.Mkdir(p, 0o755)
+	if errors.Is(err, os.ErrExist) {
+		if fi, serr := root.Lstat(p); serr == nil && fi.IsDir() {
+			return name, nil
+		}
+		return mkdirUnique(root, dir, name)
+	}
+	return name, err
 }
 
 func mkdirUnique(root *os.Root, dir, name string) (string, error) {

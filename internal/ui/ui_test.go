@@ -95,6 +95,7 @@ func TestBrowseDownloadUpload(t *testing.T) {
 	owner := &UI{app: app, node: b, win: app.NewWindow("Burrow")}
 	fyne.DoAndWait(func() { u.build(); u.win.Show(); owner.build(); owner.win.Show() })
 	a.OnChange, b.OnChange = u.changed, owner.changed
+	a.OnTransferFailed = func() { fyne.Do(func() { u.transfers.unseen++; u.transfers.badge() }) }
 	br := u.browser
 
 	shot(t, u, "0-empty")
@@ -159,7 +160,7 @@ func TestBrowseDownloadUpload(t *testing.T) {
 	os.WriteFile(src, []byte("new"), 0o644)
 	fyne.DoAndWait(func() { br.dropped([]fyne.URI{storage.NewFileURI(src)}) })
 	until(t, "upload arrived", func() bool { _, err := os.Stat(filepath.Join(dir, "new.txt")); return err == nil })
-	until(t, "upload finished", func() bool { return a.Transfers()[0].State == core.Finished })
+	until(t, "upload finished", func() bool { return summarize(a.Transfers(), 0).counts == "3 done" })
 
 	// Losing access shows a reason instead of old contents.
 	b.SetAccess(id, a.ID(), "")
@@ -170,9 +171,31 @@ func TestBrowseDownloadUpload(t *testing.T) {
 	shot(t, u, "4c-small")
 	fyne.DoAndWait(func() { u.win.Resize(fyne.NewSize(960, 640)) })
 	a.Download(b.ID(), id, "", []core.Entry{{Name: "notes.txt", Size: 5}})
-	until(t, "download refused", func() bool { return a.Transfers()[0].State == core.Failed })
+	until(t, "download refused", func() bool { return summarize(a.Transfers(), 0).counts == "3 done, 1 failed" })
 	fyne.DoAndWait(func() { u.tabs.SelectIndex(2); u.refresh() })
+	until(t, "failure on the tab", func() bool { return u.tabs.heads[2].title == "Transfers (1 failed)" })
 	shot(t, u, "5-transfers")
+	// A long list, so that there is a scrollbar.
+	fyne.DoAndWait(func() {
+		tl := u.transfers
+		tl.live = false
+		tl.items = nil
+		for i := range 12 {
+			x := core.Transfer{ID: i, Name: "Holiday video " + strconv.Itoa(i+1) + ".mp4", Peer: "Desktop PC", State: core.Queued, Total: 7e8, Sized: true}
+			if i < 2 {
+				x.State, x.Done, x.Started = core.Running, int64(3e8*(i+1)), time.Now().Add(-10*time.Second)
+			}
+			tl.items = append(tl.items, x)
+		}
+		s := summarize(tl.items, 61e6)
+		tl.total.SetText(s.total)
+		tl.counts.SetText(s.counts)
+		tl.empty.view.Hide()
+		tl.view.Refresh()
+		tl.list.Refresh()
+		tl.list.ScrollToOffset(1)
+	})
+	shot(t, u, "5b-busy")
 	fyne.DoAndWait(func() { u.tabs.SelectIndex(3) })
 	shot(t, u, "6-settings")
 	fyne.DoAndWait(func() { u.welcome() })
@@ -189,5 +212,42 @@ func TestSize(t *testing.T) {
 		if got := size(n); got != want {
 			t.Errorf("size(%d) = %s, want %s", n, got, want)
 		}
+	}
+}
+
+func TestSummary(t *testing.T) {
+	if s := summarize(nil, 0); s.total != "" || s.counts != "" {
+		t.Errorf("%+v", s)
+	}
+	items := []core.Transfer{
+		{State: core.Running, Total: 100e6, Done: 40e6, Sized: true},
+		{State: core.Queued, Total: 60e6, Sized: true},
+		{State: core.Failed, Total: 900e6, Sized: true}, // not coming any more
+		{State: core.Finished, Total: 5, Done: 5, Sized: true},
+	}
+	if s := summarize(items, 1e6); s.total != "2 min 0 sec left  at  1 MB/s" || s.counts != "120 MB to go, 1 running, 1 waiting, 1 done, 1 failed" {
+		t.Errorf("%+v", s)
+	}
+	items[1].Sized = false
+	if s := summarize(items, 1e6); !strings.HasPrefix(s.total, "At least ") {
+		t.Errorf("%+v", s)
+	}
+	if s := summarize(items, 0); s.total != "Working out the time left..." {
+		t.Errorf("%+v", s)
+	}
+	if s := summarize(items[2:], 0); s.total != "Nothing running" {
+		t.Errorf("%+v", s)
+	}
+}
+
+func TestSpeed(t *testing.T) {
+	var s speedometer
+	at := time.Now()
+	for i := range 100 { // 10 MB/s, then 2 MB/s for long enough to forget
+		moved := int64(min(i, 50))*5e6 + int64(max(i-50, 0))*1e6
+		s.sample(at.Add(time.Duration(i)*500*time.Millisecond), moved)
+	}
+	if r := s.rate(); r < 1.9e6 || r > 2.1e6 {
+		t.Errorf("rate %v", r)
 	}
 }

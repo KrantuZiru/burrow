@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -416,6 +417,7 @@ func TestUploadNamesAreMadeSafe(t *testing.T) {
 }
 
 func TestHostileServerCantEscapeDownloads(t *testing.T) {
+	quickRetries(t)
 	a := newNode(t, "A")
 	names := []string{"../evil.txt", `..\evil.txt`, "/evil.txt", `C:\evil.txt`, "a:b", "NUL", "fine.txt", "fine.txt", "FINE.TXT"}
 	payload := []byte("data")
@@ -639,5 +641,126 @@ func TestIdentityAndSettingsPersist(t *testing.T) {
 	write(t, filepath.Join(dir, "config.json"), []byte("{broken"))
 	if _, err := OpenStore(dir, Config{}); err == nil {
 		t.Error("damaged settings were silently replaced")
+	}
+}
+
+// --- bad connections ---
+
+func quickRetries(t *testing.T) {
+	old := retryWaits
+	retryWaits = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { retryWaits = old })
+}
+
+func TestDeadAddressesDontSlowConnecting(t *testing.T) {
+	a, b := newNode(t, "A"), newNode(t, "B")
+	pairNodes(t, a, b)
+	// 192.0.2.x is reserved for documentation: nothing ever answers there.
+	c := a.newClient(b.ID(), func() []string {
+		return append([]string{"192.0.2.1:1", "192.0.2.2:1", "192.0.2.3:1", "192.0.2.4:1"}, b.addrT()...)
+	})
+	start := time.Now()
+	if err := c.call(context.Background(), "/v1/ping", nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("took %v", d)
+	}
+	c.close()
+	start = time.Now() // now the working address is known
+	if err := c.call(context.Background(), "/v1/ping", nil, nil, nil); err != nil || time.Since(start) > 200*time.Millisecond {
+		t.Fatalf("%v after %v", err, time.Since(start))
+	}
+}
+
+func TestDownloadSurvivesDroppedConnections(t *testing.T) {
+	quickRetries(t)
+	a := newNode(t, "A")
+	payload := bytes.Repeat([]byte("x"), 1<<20)
+	sum := sha256.Sum256(payload)
+	var lists, files atomic.Int32
+	id, addr := hostile(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/list":
+			if lists.Add(1) <= 2 {
+				panic(http.ErrAbortHandler)
+			}
+			writeJSON(w, []Entry{{Name: "big", Size: 1 << 20}})
+		case "/v1/file":
+			w.Header().Set("X-Size", "1048576")
+			w.Header().Set("Trailer", "X-Sha256")
+			if files.Add(1) <= 2 {
+				w.Write(payload[:500_000])
+				w.(http.Flusher).Flush()
+				panic(http.ErrAbortHandler)
+			}
+			w.Write(payload)
+			w.Header().Set("X-Sha256", hex.EncodeToString(sum[:]))
+		}
+	})
+	a.addPeer(id, "flaky", addr)
+	a.Download(id, "s", "", []Entry{{Name: "top", Dir: true}})
+	x := waitTransfers(t, a)[0]
+	if x.State != Finished || x.Done != x.Total || x.Done != 1<<20 || !x.Sized {
+		t.Fatalf("%+v", x)
+	}
+	if l, _ := os.ReadDir(filepath.Join(a.Config().DownloadDir, "top")); len(l) != 1 {
+		t.Fatalf("leftovers: %v", l)
+	}
+}
+
+func TestLostAnswerDoesntDuplicateAnUpload(t *testing.T) {
+	quickRetries(t)
+	a := newNode(t, "A")
+	src := filepath.Join(t.TempDir(), "f.txt")
+	write(t, src, []byte("data"))
+	fi, _ := os.Stat(src)
+	var puts atomic.Int32
+	id, addr := hostile(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "PUT":
+			puts.Add(1)
+			io.Copy(io.Discard, r.Body)
+			panic(http.ErrAbortHandler) // stored, but the answer is lost
+		case r.URL.Path == "/v1/list":
+			writeJSON(w, []Entry{{Name: "f.txt", Size: 4, ModTime: fi.ModTime()}})
+		}
+	})
+	a.addPeer(id, "flaky", addr)
+	a.Upload(id, "s", "", []string{src})
+	if x := waitTransfers(t, a)[0]; x.State != Finished || x.Done != 4 || puts.Load() != 1 {
+		t.Fatalf("%+v, sent %d times", x, puts.Load())
+	}
+}
+
+func TestFailureIsReportedAndOrderIsByName(t *testing.T) {
+	a, b := newNode(t, "A"), newNode(t, "B")
+	pairNodes(t, a, b)
+	id, dir := shareDir(t, b, a, AccessRead)
+	var items []Entry
+	for _, n := range []string{"photo 10", "Photo 2", "apple", "photo 1"} {
+		write(t, filepath.Join(dir, n), []byte("x"))
+		items = append(items, Entry{Name: n, Size: 1})
+	}
+	failed := make(chan bool, 9)
+	a.OnTransferFailed = func() { failed <- true }
+	a.Download(b.ID(), id, "", append(items, Entry{Name: "missing", Size: 1}))
+	var names []string
+	for _, x := range waitTransfers(t, a) {
+		names = append(names, x.Name)
+		if (x.State == Failed) != (x.Name == "missing") {
+			t.Errorf("%+v", x)
+		}
+	}
+	if got := strings.Join(names, ","); got != "apple,missing,photo 1,Photo 2,photo 10" {
+		t.Errorf("order: %s", got)
+	}
+	select {
+	case <-failed:
+	case <-time.After(5 * time.Second):
+		t.Error("failure wasn't reported")
+	}
+	if a.Moved() != 4 {
+		t.Errorf("counted %d bytes", a.Moved())
 	}
 }

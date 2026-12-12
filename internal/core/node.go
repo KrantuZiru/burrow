@@ -27,9 +27,10 @@ type Options struct {
 
 // Node is one running copy of Burrow.
 type Node struct {
-	// Set before Start. Both are called from background goroutines.
-	OnChange      func()
-	OnPairRequest func(*PairRequest)
+	// Set before Start. They are called from background goroutines.
+	OnChange         func()
+	OnPairRequest    func(*PairRequest)
+	OnTransferFailed func()
 
 	store  *Store
 	ident  *Identity
@@ -50,6 +51,7 @@ type Node struct {
 	mu      sync.Mutex
 	clients map[string]*peerClient
 	status  map[string]Status
+	misses  map[string]int // pings in a row without an answer
 }
 
 // Status is what we last heard from a paired device, over a verified
@@ -72,8 +74,7 @@ func New(o Options) (*Node, error) {
 		return nil, err
 	}
 	n := &Node{store: st, ident: id, dir: o.DataDir, log: o.Log, loopback: o.Loopback,
-		clients: map[string]*peerClient{}, status: map[string]Status{}}
-	n.xfer.slot = make(chan struct{}, 2)
+		clients: map[string]*peerClient{}, status: map[string]Status{}, misses: map[string]int{}}
 	n.ctx, n.cancel = context.WithCancel(context.Background())
 	return n, nil
 }
@@ -152,11 +153,39 @@ func (n *Node) changed() {
 	}
 }
 
+// lessFold sorts names the way people expect: upper and lower case together,
+// and "photo 2" before "photo 10".
 func lessFold(a, b string) bool {
-	if la, lb := strings.ToLower(a), strings.ToLower(b); la != lb {
-		return la < lb
+	x, y := strings.ToLower(a), strings.ToLower(b)
+	for x != "" && y != "" {
+		if dx, dy := digits(x), digits(y); dx > 0 && dy > 0 {
+			nx, ny := strings.TrimLeft(x[:dx], "0"), strings.TrimLeft(y[:dy], "0")
+			if len(nx) != len(ny) {
+				return len(nx) < len(ny)
+			}
+			if nx != ny {
+				return nx < ny
+			}
+			x, y = x[dx:], y[dy:]
+			continue
+		}
+		if x[0] != y[0] {
+			return x[0] < y[0]
+		}
+		x, y = x[1:], y[1:]
+	}
+	if len(x) != len(y) {
+		return x == ""
 	}
 	return a < b
+}
+
+func digits(s string) int {
+	i := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	return i
 }
 
 // --- paired devices ---
@@ -279,6 +308,11 @@ func (n *Node) ping(id string) {
 		st.Note = "A different device answered at its address."
 	}
 	n.mu.Lock()
+	if err == nil || ae != nil {
+		n.misses[id] = 0
+	} else if n.misses[id]++; n.misses[id] == 1 && n.status[id].Online {
+		st = n.status[id] // one late answer on a busy network isn't offline
+	}
 	changed := n.status[id] != st
 	n.status[id] = st
 	n.mu.Unlock()

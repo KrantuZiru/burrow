@@ -270,7 +270,11 @@ func (n *Node) servePeer(w http.ResponseWriter, r *http.Request, rc *http.Respon
 		writeJSON(w, nameMsg{name})
 
 	case "POST /v1/mkdir":
-		name, err := mkdirUnique(root, p, q.Get("name"))
+		mk := mkdirUnique
+		if q.Get("reuse") == "1" {
+			mk = mkdirReuse
+		}
+		name, err := mk(root, p, q.Get("name"))
 		if err != nil {
 			n.fileError(w, err)
 			return
@@ -340,7 +344,7 @@ func (r *rollingReader) Read(b []byte) (int, error) {
 func (n *Node) fileError(w http.ResponseWriter, err error) {
 	code, msg := http.StatusInternalServerError, "the other device couldn't do that"
 	switch {
-	case errors.Is(err, errCorrupt), errors.Is(err, errBadPath):
+	case errors.Is(err, errCorrupt), errors.Is(err, errBadPath), errors.Is(err, errTooMany):
 		code, msg = http.StatusBadRequest, err.Error()
 	case errors.Is(err, os.ErrNotExist):
 		code, msg = http.StatusNotFound, "that file or folder is gone"

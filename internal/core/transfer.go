@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -37,6 +38,7 @@ type Transfer struct {
 	State       State
 	Err         string
 	Done, Total int64
+	Sized       bool // Total is final; a folder has to be looked through first
 	Files       int
 	Started     time.Time
 	Ended       time.Time
@@ -45,6 +47,9 @@ type Transfer struct {
 
 type job struct {
 	mu     sync.Mutex
+	n      *Node
+	start  chan struct{} // closed when it is this job's turn
+	turn   bool          // guarded by transfers.mu
 	t      Transfer
 	failed int
 	first  error
@@ -65,22 +70,50 @@ func (j *job) fail(name string, err error) {
 }
 
 type transfers struct {
-	mu   sync.Mutex
-	next int
-	jobs []*job
-	slot chan struct{}
+	mu      sync.Mutex
+	next    int
+	jobs    []*job
+	running int
+	moved   atomic.Int64
 }
 
+const maxRunning = 2
+
+// Moved counts every byte sent or received so far, for working out the speed.
+func (n *Node) Moved() int64 { return n.xfer.moved.Load() }
+
+// pump starts waiting jobs in name order. Call it with xfer.mu held.
+func (x *transfers) pump() {
+	for x.running < maxRunning {
+		var next *job
+		for _, j := range x.jobs {
+			j.mu.Lock()
+			waiting := j.t.State == Queued && !j.turn && j.ctx.Err() == nil
+			j.mu.Unlock()
+			if waiting && (next == nil || lessFold(j.t.Name, next.t.Name)) {
+				next = j
+			}
+		}
+		if next == nil {
+			return
+		}
+		next.turn = true
+		x.running++
+		close(next.start)
+	}
+}
+
+// Transfers lists everything, sorted by name.
 func (n *Node) Transfers() []Transfer {
 	n.xfer.mu.Lock()
 	defer n.xfer.mu.Unlock()
 	out := make([]Transfer, 0, len(n.xfer.jobs))
-	for i := len(n.xfer.jobs) - 1; i >= 0; i-- {
-		j := n.xfer.jobs[i]
+	for _, j := range n.xfer.jobs {
 		j.mu.Lock()
 		out = append(out, j.t)
 		j.mu.Unlock()
 	}
+	sort.SliceStable(out, func(i, j int) bool { return lessFold(out[i].Name, out[j].Name) })
 	return out
 }
 
@@ -110,12 +143,21 @@ func (n *Node) ClearTransfers() {
 	n.changed()
 }
 
-func (n *Node) enqueue(peerID, name string, upload bool, run func(j *job) error) int {
+// startQueue is separate from enqueue so that a whole batch is in, and can be
+// taken in name order, before anything starts.
+func (n *Node) startQueue() {
+	n.xfer.mu.Lock()
+	defer n.xfer.mu.Unlock()
+	n.xfer.pump()
+}
+
+// enqueue adds a job. size is -1 if it isn't known yet.
+func (n *Node) enqueue(peerID, name string, upload bool, size int64, run func(j *job) error) int {
 	ctx, cancel := context.WithCancel(n.ctx)
-	j := &job{ctx: ctx, cancel: cancel}
+	j := &job{n: n, start: make(chan struct{}), ctx: ctx, cancel: cancel}
 	n.xfer.mu.Lock()
 	n.xfer.next++
-	j.t = Transfer{ID: n.xfer.next, Name: name, Peer: n.peerName(peerID), Upload: upload, State: Queued}
+	j.t = Transfer{ID: n.xfer.next, Name: name, Peer: n.peerName(peerID), Upload: upload, State: Queued, Total: max(size, 0), Sized: size >= 0}
 	id := j.t.ID
 	n.xfer.jobs = append(n.xfer.jobs, j)
 	n.xfer.mu.Unlock()
@@ -124,11 +166,10 @@ func (n *Node) enqueue(peerID, name string, upload bool, run func(j *job) error)
 		defer cancel()
 		var err error
 		select {
-		case n.xfer.slot <- struct{}{}:
+		case <-j.start:
 			j.edit(func(t *Transfer) { t.State = Running; t.Started = time.Now() })
 			n.changed()
 			err = run(j)
-			<-n.xfer.slot
 		case <-ctx.Done():
 			err = ctx.Err()
 		}
@@ -146,6 +187,18 @@ func (n *Node) enqueue(peerID, name string, upload bool, run func(j *job) error)
 				t.State = Finished
 			}
 		})
+		n.xfer.mu.Lock()
+		if j.turn { // it may have been cancelled just as its turn came
+			n.xfer.running--
+		}
+		n.xfer.pump()
+		n.xfer.mu.Unlock()
+		if f := j.t; f.State == Failed { // nothing changes it after this
+			n.logf("transfer of %q failed: %s", f.Name, f.Err)
+			if n.OnTransferFailed != nil {
+				n.OnTransferFailed()
+			}
+		}
 		n.changed()
 	}()
 	return id
@@ -165,6 +218,7 @@ func (w *watched) Read(b []byte) (int, error) {
 	w.timer.Reset(stallTimeout)
 	if c > 0 {
 		w.j.edit(func(t *Transfer) { t.Done += int64(c) })
+		w.j.n.xfer.moved.Add(int64(c))
 		if w.h != nil {
 			w.h.Write(b[:c])
 		}
@@ -181,6 +235,29 @@ func stallGuard(ctx context.Context) (context.Context, *time.Timer, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	t := time.AfterFunc(stallTimeout, func() { cancel(errStalled) })
 	return ctx, t, func() { t.Stop(); cancel(nil) }
+}
+
+var retryWaits = []time.Duration{time.Second, 4 * time.Second, 10 * time.Second}
+
+// retry repeats something that failed because of the connection. A clear answer
+// from the other device, or a problem with a local file, isn't retried.
+func retry(j *job, do func(again bool) error) error {
+	for i := 0; ; i++ {
+		before := func() (d int64) { j.edit(func(t *Transfer) { d = t.Done }); return }()
+		err := do(i > 0)
+		var ae *apiError
+		var pe *os.PathError
+		if err == nil || i == len(retryWaits) || j.ctx.Err() != nil || errors.As(err, &ae) || errors.As(err, &pe) || errors.Is(err, ErrWrongDevice) {
+			return err
+		}
+		j.n.logf("trying again: %v", err)
+		j.edit(func(t *Transfer) { t.Done = before })
+		select {
+		case <-time.After(retryWaits[i]):
+		case <-j.ctx.Done():
+			return j.ctx.Err()
+		}
+	}
 }
 
 // fatal reports whether carrying on with the remaining files is pointless.
@@ -200,8 +277,13 @@ func fatal(j *job, err error) bool {
 // transfer per item.
 func (n *Node) Download(peerID, share, dir string, items []Entry) {
 	for _, it := range items {
-		n.enqueue(peerID, it.Name, false, func(j *job) error { return n.download(j, peerID, share, dir, it) })
+		size := it.Size
+		if it.Dir {
+			size = -1
+		}
+		n.enqueue(peerID, it.Name, false, size, func(j *job) error { return n.download(j, peerID, share, dir, it) })
 	}
+	n.startQueue()
 }
 
 func (n *Node) download(j *job, peerID, share, dir string, top Entry) error {
@@ -216,7 +298,6 @@ func (n *Node) download(j *job, peerID, share, dir string, top Entry) error {
 	defer root.Close()
 	from := path.Join(dir, top.Name)
 	if !top.Dir {
-		j.edit(func(t *Transfer) { t.Total = top.Size })
 		name, err := n.fetch(j, peerID, share, from, root, ".", top)
 		if err == nil {
 			j.edit(func(t *Transfer) { t.Files = 1; t.SavedAs = filepath.Join(dest, name) })
@@ -234,7 +315,11 @@ func (n *Node) download(j *job, peerID, share, dir string, top Entry) error {
 	}
 	tree := []folder{{remote: from, parent: -1}}
 	for i := 0; i < len(tree); i++ {
-		list, err := n.List(j.ctx, peerID, share, tree[i].remote)
+		var list []Entry
+		err := retry(j, func(bool) (err error) {
+			list, err = n.list(j.ctx, slowCall, peerID, share, tree[i].remote)
+			return err
+		})
 		if err != nil {
 			if i == 0 || fatal(j, err) {
 				return err
@@ -258,6 +343,7 @@ func (n *Node) download(j *job, peerID, share, dir string, top Entry) error {
 			}
 		}
 	}
+	j.edit(func(t *Transfer) { t.Sized = true })
 	for i := range tree {
 		f := &tree[i]
 		parent := "."
@@ -289,7 +375,15 @@ func (n *Node) download(j *job, peerID, share, dir string, top Entry) error {
 	return nil
 }
 
-func (n *Node) fetch(j *job, peerID, share, from string, root *os.Root, dir string, e Entry) (string, error) {
+func (n *Node) fetch(j *job, peerID, share, from string, root *os.Root, dir string, e Entry) (name string, err error) {
+	err = retry(j, func(bool) (err error) {
+		name, err = n.fetchOnce(j, peerID, share, from, root, dir, &e)
+		return err
+	})
+	return name, err
+}
+
+func (n *Node) fetchOnce(j *job, peerID, share, from string, root *os.Root, dir string, e *Entry) (string, error) {
 	ctx, timer, stop := stallGuard(j.ctx)
 	defer stop()
 	q := url.Values{"share": {share}, "path": {from}}
@@ -308,6 +402,7 @@ func (n *Node) fetch(j *job, peerID, share, from string, root *os.Root, dir stri
 	}
 	if size != e.Size { // it changed since it was listed
 		j.edit(func(t *Transfer) { t.Total += size - e.Size })
+		e.Size = size
 	}
 	name, err := receive(root, dir, e.Name, &watched{r: resp.Body, j: j, timer: timer}, size, e.ModTime,
 		func() string { return resp.Trailer.Get("X-Sha256") })
@@ -324,14 +419,19 @@ func causeOf(ctx context.Context, err error) error {
 // Upload sends local files or folders into a folder on another device.
 func (n *Node) Upload(peerID, share, dir string, paths []string) {
 	for _, p := range paths {
-		n.enqueue(peerID, filepath.Base(p), true, func(j *job) error { return n.upload(j, peerID, share, dir, p) })
+		size := int64(-1)
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			size = fi.Size()
+		}
+		n.enqueue(peerID, filepath.Base(p), true, size, func(j *job) error { return n.upload(j, peerID, share, dir, p) })
 	}
+	n.startQueue()
 }
 
 // UploadStream sends something that isn't an ordinary file, such as a document
 // picked on Android.
 func (n *Node) UploadStream(peerID, share, dir, name string, open func() (io.ReadCloser, error)) {
-	n.enqueue(peerID, name, true, func(j *job) error {
+	n.enqueue(peerID, name, true, -1, func(j *job) error {
 		src, err := open()
 		if err != nil {
 			return err
@@ -340,9 +440,10 @@ func (n *Node) UploadStream(peerID, share, dir, name string, open func() (io.Rea
 		if err := n.send(j, peerID, share, dir, name, src, -1, time.Time{}); err != nil {
 			return err
 		}
-		j.edit(func(t *Transfer) { t.Files = 1; t.Total = t.Done })
+		j.edit(func(t *Transfer) { t.Files = 1; t.Total = t.Done; t.Sized = true })
 		return nil
 	})
+	n.startQueue()
 }
 
 func (n *Node) upload(j *job, peerID, share, dir, local string) error {
@@ -369,7 +470,7 @@ func (n *Node) upload(j *job, peerID, share, dir, local string) error {
 		}
 		return j.ctx.Err()
 	})
-	j.edit(func(t *Transfer) { t.Total = total })
+	j.edit(func(t *Transfer) { t.Total = total; t.Sized = true })
 	remote := map[string]string{}
 	return filepath.WalkDir(local, func(p string, d os.DirEntry, err error) error {
 		if j.ctx.Err() != nil {
@@ -384,7 +485,12 @@ func (n *Node) upload(j *job, peerID, share, dir, local string) error {
 			to = remote[filepath.Dir(p)]
 		}
 		if d.IsDir() {
-			name, err := n.Mkdir(j.ctx, peerID, share, to, filepath.Base(p))
+			// Only the top folder must be new. The ones inside it are ours.
+			var name string
+			err := retry(j, func(bool) (err error) {
+				name, err = n.mkdir(j.ctx, slowCall, peerID, share, to, filepath.Base(p), p != local)
+				return err
+			})
 			if err != nil {
 				if p == local || fatal(j, err) {
 					return err
@@ -412,6 +518,35 @@ func (n *Node) upload(j *job, peerID, share, dir, local string) error {
 }
 
 func (n *Node) sendPath(j *job, peerID, share, dir, local, name string) error {
+	return retry(j, func(again bool) error {
+		if again && n.arrived(j, peerID, share, dir, local, name) {
+			return nil
+		}
+		return n.sendOnce(j, peerID, share, dir, local, name)
+	})
+}
+
+// arrived checks whether an upload made it although its answer got lost, so
+// that trying again doesn't leave a second copy.
+func (n *Node) arrived(j *job, peerID, share, dir, local, name string) bool {
+	fi, err := os.Stat(local)
+	if err != nil {
+		return false
+	}
+	list, err := n.list(j.ctx, slowCall, peerID, share, dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range list {
+		if !e.Dir && e.Name == portableName(name) && e.Size == fi.Size() && e.ModTime.UnixMilli() == fi.ModTime().UnixMilli() {
+			j.edit(func(t *Transfer) { t.Done += e.Size })
+			return true
+		}
+	}
+	return false
+}
+
+func (n *Node) sendOnce(j *job, peerID, share, dir, local, name string) error {
 	f, err := os.Open(local)
 	if err != nil {
 		return err
