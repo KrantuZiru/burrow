@@ -59,7 +59,7 @@ type UI struct {
 
 // Run shows the app until it is quit.
 func Run(a fyne.App, node *core.Node, hidden bool, ready func(show func())) {
-	a.Settings().SetTheme(newTheme())
+	a.Settings().SetTheme(newTheme(node.Config().SegoeFont))
 	u := &UI{app: a, node: node, win: a.NewWindow("Burrow")}
 	u.build()
 	node.OnChange = u.changed
@@ -779,7 +779,7 @@ func size(n int64) string {
 
 // Fatal shows why Burrow can't start, then quits.
 func Fatal(a fyne.App, err error) {
-	a.Settings().SetTheme(newTheme())
+	a.Settings().SetTheme(newTheme(false))
 	w := a.NewWindow("Burrow")
 	w.Resize(fyne.NewSize(520, 220))
 	msg := widget.NewLabel("Burrow can't start: " + err.Error())

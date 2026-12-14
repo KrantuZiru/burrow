@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"path"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -470,6 +471,17 @@ func newSettings(u *UI) *settingsTab {
 		go s.checkNetwork()
 	}
 
+	segoe := widget.NewCheck("Newer font (Segoe UI)", nil)
+	segoe.SetChecked(u.node.Config().SegoeFont)
+	segoe.OnChanged = func(on bool) {
+		u.fail(u.node.SetSegoeFont(on))
+		u.app.Settings().SetTheme(newTheme(on))
+	}
+	look := group("Font", segoe)
+	if runtime.GOOS != "windows" {
+		look.Hide() // both fonts come with Windows
+	}
+
 	id := widget.NewLabel(u.node.ID())
 	id.Wrapping = fyne.TextWrapBreak
 	id.Selectable = true
@@ -479,6 +491,7 @@ func newSettings(u *UI) *settingsTab {
 			u.pickFolder("Choose where downloads go", func(p string) { u.fail(u.node.SetDownloadDir(p)); s.refresh() })
 		}), s.dir)),
 		group("Startup", s.start),
+		look,
 		s.fwBox,
 		group("This device's address", s.addr),
 		group("Key fingerprint", id),

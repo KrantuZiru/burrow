@@ -41,6 +41,7 @@ type Config struct {
 	DownloadDir string  `json:"download_dir"`
 	Paused      bool    `json:"paused"`
 	SetupDone   bool    `json:"setup_done"`
+	SegoeFont   bool    `json:"segoe_font"` // Segoe UI instead of the classic Windows font
 	Peers       []Peer  `json:"peers"`
 	Shares      []Share `json:"shares"`
 }

@@ -90,7 +90,7 @@ func TestBrowseDownloadUpload(t *testing.T) {
 	b.SetAccess(id, a.ID(), core.AccessRead)
 
 	app := test.NewTempApp(t)
-	app.Settings().SetTheme(newTheme())
+	app.Settings().SetTheme(newTheme(os.Getenv("BURROW_SEGOE") != ""))
 	u := &UI{app: app, node: a, win: app.NewWindow("Burrow")}
 	owner := &UI{app: app, node: b, win: app.NewWindow("Burrow")}
 	fyne.DoAndWait(func() { u.build(); u.win.Show(); owner.build(); owner.win.Show() })
@@ -117,7 +117,7 @@ func TestBrowseDownloadUpload(t *testing.T) {
 	}
 	shot(t, u, "2-readonly")
 
-	fyne.DoAndWait(func() { test.Tap(br.all); test.Tap(br.get) })
+	fyne.DoAndWait(func() { test.TapAt(br.all, fyne.NewPos(10, br.all.Size().Height/2)); test.Tap(br.get) })
 	until(t, "downloads finished", func() bool {
 		x := a.Transfers()
 		return len(x) == 2 && x[0].State == core.Finished && x[1].State == core.Finished

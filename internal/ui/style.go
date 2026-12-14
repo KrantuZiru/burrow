@@ -48,11 +48,13 @@ type bunnyTheme struct {
 	regular, bold fyne.Resource
 }
 
-func newTheme() fyne.Theme {
+// newTheme uses the classic Microsoft Sans Serif, or Segoe UI when segoe is on.
+func newTheme(segoe bool) fyne.Theme {
 	t := &bunnyTheme{Theme: theme.DefaultTheme()}
 	if runtime.GOOS == "windows" {
-		// BunnyBot's font. It comes with Windows and can't be shipped with the
-		// app, so other systems keep Fyne's own.
+		// BunnyBot's fonts. They come with Windows and can't be shipped with the
+		// app, so other systems keep Fyne's own. The classic one is the scalable
+		// version of Windows ME's MS Sans Serif, and has no separate bold.
 		load := func(file string) fyne.Resource {
 			b, err := os.ReadFile(filepath.Join(os.Getenv("SystemRoot"), "Fonts", file))
 			if err != nil {
@@ -60,7 +62,12 @@ func newTheme() fyne.Theme {
 			}
 			return fyne.NewStaticResource(file, b)
 		}
-		t.regular, t.bold = load("segoeui.ttf"), load("segoeuib.ttf")
+		if segoe {
+			t.regular, t.bold = load("segoeui.ttf"), load("segoeuib.ttf")
+		} else {
+			t.regular = load("micross.ttf")
+			t.bold = t.regular
+		}
 	}
 	return t
 }
