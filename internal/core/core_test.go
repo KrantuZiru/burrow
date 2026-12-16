@@ -564,7 +564,7 @@ func TestLosingAccessStopsARunningTransfer(t *testing.T) {
 	}()
 	for end := time.Now().Add(10 * time.Second); a.Transfers()[0].Done < 1<<20; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
-			t.Fatal("upload never got going")
+			t.Fatalf("upload never got going: %+v", a.Transfers()[0])
 		}
 	}
 	if err := b.SetAccess(id, a.ID(), AccessRead); err != nil {

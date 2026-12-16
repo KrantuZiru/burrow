@@ -87,7 +87,7 @@ func TestDragOut(t *testing.T) {
 		}
 	}
 	d.End(true)
-	if x := waitTransfers(t, a)[0]; x.State != Finished || x.Files != 4 || x.Done != 3_000_005 || x.Name != "one.txt and 1 more" {
+	if x := waitTransfers(t, a)[0]; x.State != Finished || x.Files != 4 || x.Done != 3_000_005 || x.Name != list[0].Name+" and 1 more" {
 		t.Errorf("%+v", x)
 	}
 }
