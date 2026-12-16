@@ -25,9 +25,19 @@ jobs:
         with: { go-version-file: go.mod }
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev
-      - run: go test ./internal/core
-      - run: go run ./tools/build ${{ matrix.platform }}
-      - uses: actions/upload-artifact@v4
+      # Failing lines also become error notes, which show on the run page without signing in.
+      - shell: bash
+        run: |
+          set -o pipefail
+          go test ./internal/core 2>&1 | tee test.log || {
+            grep -E -- '--- FAIL|_test\.go:[0-9]+|panic:|FAIL' test.log | head -40 | sed 's/^/::error::/'
+            exit 1
+          }
+      # Build even when a test failed, to see both problems in one run; the job still fails.
+      - if: ${{ !cancelled() }}
+        run: go run ./tools/build ${{ matrix.platform }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
         with:
           name: burrow-${{ matrix.platform }}
           path: dist/${{ matrix.platform }}
