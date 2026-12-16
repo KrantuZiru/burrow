@@ -57,13 +57,7 @@ var targets = []target{
 	{"linux", "ubuntu-22.04", needHost("linux", "Linux"), func(out string) error {
 		return goBuild(filepath.Join(out, "burrow"), "-s -w")
 	}},
-	{"macos", "macos-latest", needHost("darwin", "a Mac"), func(out string) error {
-		if err := run(nil, "go", "run", fyneTool, "package", "-os", "darwin", "-icon", "internal/ui/icon.png", "-name", "Burrow", "-app-id", appID, "-release"); err != nil {
-			return err
-		}
-		os.RemoveAll(filepath.Join(out, "Burrow.app"))
-		return os.Rename("Burrow.app", filepath.Join(out, "Burrow.app"))
-	}},
+	{"macos", "macos-latest", needHost("darwin", "a Mac"), buildMac},
 	{"android", "ubuntu-22.04", func() string {
 		if os.Getenv("ANDROID_NDK_HOME") == "" || os.Getenv("ANDROID_HOME") == "" {
 			return "needs the Android SDK and NDK, with ANDROID_HOME and ANDROID_NDK_HOME set"
@@ -75,6 +69,71 @@ var targets = []target{
 		}
 		return os.Rename("Burrow.apk", filepath.Join(out, "Burrow.apk"))
 	}},
+}
+
+// buildMac makes one Burrow.app that runs on both Apple-chip and Intel Macs.
+func buildMac(out string) error {
+	version, err := appVersion()
+	if err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp("", "burrow-mac")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	const minMac = "12.0" // the oldest macOS the Go toolchain supports
+	slices := []string{}
+	for _, arch := range []string{"arm64", "amd64"} {
+		clangArch := map[string]string{"arm64": "arm64", "amd64": "x86_64"}[arch]
+		exe := filepath.Join(tmp, "burrow-"+arch)
+		env := []string{"CGO_ENABLED=1", "GOOS=darwin", "GOARCH=" + arch,
+			"CC=clang -arch " + clangArch, "MACOSX_DEPLOYMENT_TARGET=" + minMac,
+			"CGO_CFLAGS=-mmacosx-version-min=" + minMac, "CGO_LDFLAGS=-mmacosx-version-min=" + minMac}
+		if err := run(env, "go", "build", "-trimpath", "-ldflags", "-s -w", "-o", exe, "."); err != nil {
+			return err
+		}
+		slices = append(slices, exe)
+	}
+	exe := filepath.Join(tmp, "Burrow")
+	if err := run(nil, "lipo", append([]string{"-create", "-output", exe}, slices...)...); err != nil {
+		return err
+	}
+	app := filepath.Join(out, "Burrow.app")
+	os.RemoveAll(app)
+	os.RemoveAll("Burrow.app")
+	if err := run(nil, "go", "run", fyneTool, "package", "-os", "darwin", "-executable", exe, "-icon", "internal/ui/icon.png",
+		"-name", "Burrow", "-app-id", appID, "-app-version", version, "-release"); err != nil {
+		return err
+	}
+	if err := os.Rename("Burrow.app", app); err != nil {
+		return err
+	}
+	// macOS asks before an app may talk to other devices on the network; this is the reason it shows.
+	plist := filepath.Join(app, "Contents", "Info.plist")
+	if err := run(nil, "plutil", "-replace", "NSLocalNetworkUsageDescription", "-string",
+		"Burrow finds your other devices on this network and copies files to and from them.", plist); err != nil {
+		return err
+	}
+	// The Info.plist changed after packaging, so seal the app again (no identity: ad hoc).
+	return run(nil, "codesign", "--force", "--deep", "--sign", "-", app)
+}
+
+// appVersion reads the version from the Windows resource file, so there is one place to change it.
+func appVersion() (string, error) {
+	b, err := os.ReadFile("assets/burrow.rc")
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if i := strings.Index(line, `"FileVersion", "`); i >= 0 {
+			v := line[i+len(`"FileVersion", "`):]
+			if j := strings.Index(v, `"`); j > 0 {
+				return v[:j], nil
+			}
+		}
+	}
+	return "", fmt.Errorf("assets/burrow.rc: no FileVersion")
 }
 
 func run(env []string, name string, args ...string) error {

@@ -57,4 +57,4 @@ jobs:
           [ ! -d in/burrow-android ] || cp in/burrow-android/Burrow.apk out/burrow.apk
           (cd out && sha256sum * > SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Burrow ${GITHUB_REF_NAME#v}" --generate-notes \
-            --notes "**Windows:** burrow.exe. It isn't signed, so if Windows warns about an unknown app, choose More info, then Run anyway. Put it where you want to keep it before the first run. **Linux:** burrow-linux.tar.gz"
+            --notes "**Windows:** burrow.exe. It isn't signed, so if Windows warns about an unknown app, choose More info, then Run anyway. Put it where you want to keep it before the first run. **Linux:** burrow-linux.tar.gz. **Mac:** burrow-macos.tar.gz, one app for Apple-chip and Intel Macs, macOS 12 or newer. It isn't signed by Apple, so the first time, open it, then go to System Settings, Privacy & Security, and choose Open Anyway. Allow it to find devices on your local network when asked."

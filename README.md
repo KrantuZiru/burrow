@@ -11,6 +11,11 @@ choose **More info**, then **Run anyway**.
 
 On Linux: `tar xzf burrow-linux.tar.gz`, then `./burrow`.
 
+On a Mac (macOS 12 or newer, Apple chip or Intel): open `burrow-macos.tar.gz`
+and move **Burrow** to Applications. It isn't signed by Apple, so the first time,
+open it, then go to System Settings, **Privacy & Security**, and choose
+**Open Anyway**. When asked, allow it to find devices on your local network.
+
 ## Using it
 
 1. Run Burrow on two devices. The first run asks for a name, and on Windows
@@ -32,7 +37,7 @@ switched it on from, so put Burrow where you want to keep it first.
 `platforms.json` says what gets built:
 
 ```json
-{ "windows": true, "linux": true, "macos": false, "android": false }
+{ "windows": true, "linux": true, "macos": true, "android": false }
 ```
 
 Run `build.cmd` (Windows) or `go run ./tools/build`. Results go to `dist/`.
@@ -41,7 +46,7 @@ Run `build.cmd` (Windows) or `go run ./tools/build`. Results go to `dist/`.
 |---|---|---|
 | Windows | Windows with Go and gcc | built and tested |
 | Linux | Linux, or the GitHub workflow | built and core tests pass on GitHub; the app itself not tried yet |
-| macOS | a Mac, or the GitHub workflow | core compiles; app not built or run yet |
+| macOS | a Mac, or the GitHub workflow | one app for Apple-chip and Intel Macs, built on GitHub; not run on a Mac yet |
 | Android | anywhere with the SDK and NDK, or the workflow | experimental, not built or run yet; can't share whole folders from the phone |
 
 Linux needs: `gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev`.
