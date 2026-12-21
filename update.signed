@@ -1,0 +1,16 @@
+6bdjuySrJNnxKZhVI1/BgQrn7PqWXgp+UKq2R5D2yjF4oFzuWPE30j2nCxqZv9T8EyRW54SUu5U2LTw8WvgjBQ==
+{
+  "version": "1.2.0",
+  "files": {
+    "linux/amd64": {
+      "name": "bunshare-linux.tar.gz",
+      "size": 13072751,
+      "sha256": "092675d28c40fe25a0370eb5c76aedd7db70a2f86548718a464c2b5b7b477cd5"
+    },
+    "windows/amd64": {
+      "name": "bunshare.exe",
+      "size": 27640832,
+      "sha256": "2e2bcc63e0063584ac1fce9200d72ffe8900099ef3545f9eb04a92868f6ae820"
+    }
+  }
+}
