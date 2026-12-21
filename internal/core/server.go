@@ -144,11 +144,20 @@ func (n *Node) handler() http.Handler {
 			return
 		}
 		rc := http.NewResponseController(w)
+		cut := make(chan struct{})
 		stop := context.AfterFunc(ctx, func() {
+			defer close(cut)
 			rc.SetReadDeadline(time.Now())
 			rc.SetWriteDeadline(time.Now())
 		})
-		defer stop()
+		defer func() {
+			if !stop() {
+				// Close the connection. Kept open, it would break whatever this
+				// device asks for next, even something it may still do.
+				<-cut
+				panic(http.ErrAbortHandler)
+			}
+		}()
 		n.notePeerAddr(peerID, r)
 		n.servePeer(w, r.WithContext(ctx), rc, peerID)
 	})

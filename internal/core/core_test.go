@@ -581,6 +581,31 @@ func TestLosingAccessStopsARunningTransfer(t *testing.T) {
 	}
 }
 
+// Changing a device's access cuts off what it is doing at that moment. That must
+// not leave it with a dying connection that breaks whatever it does next.
+func TestChangingAccessDoesntBreakTheNextRequest(t *testing.T) {
+	a, b := newNode(t, "A"), newNode(t, "B")
+	pairNodes(t, a, b)
+	id, _ := shareDir(t, b, a, AccessWrite)
+	broken := 0
+	for i := range 1000 {
+		done := make(chan struct{})
+		go func() { a.List(context.Background(), b.ID(), id, ""); close(done) }() // may be cut off
+		time.Sleep(time.Duration(i%40) * 5 * time.Microsecond)
+		b.grants.revoke(a.ID()) // what every access change does
+		<-done
+		// Nothing is there to delete, so anything but "gone" is a broken connection.
+		if err := a.Delete(b.ID(), id, "nothing"); err == nil || !strings.Contains(err.Error(), "gone") {
+			if broken++; broken < 4 {
+				t.Errorf("round %d: %v", i, err)
+			}
+		}
+	}
+	if broken > 0 {
+		t.Errorf("%d requests broken", broken)
+	}
+}
+
 // --- discovery and storage ---
 
 func TestFakeAnnouncements(t *testing.T) {
