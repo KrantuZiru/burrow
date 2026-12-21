@@ -70,7 +70,7 @@ static int startup(int what) {
 	int state = -1;
 	if (FAILED(factory(L"Windows.ApplicationModel.StartupTask", &IID_StartupStatics, (void **)&st))) return -1;
 	// The same name as TaskId in assets/store/AppxManifest.xml.
-	HRESULT hr = WindowsCreateString(L"Burrow", 6, &id);
+	HRESULT hr = WindowsCreateString(L"Bunshare", 8, &id);
 	if (SUCCEEDED(hr)) {
 		hr = st->v->GetAsync(st, id, &op);
 		if (SUCCEEDED(hr)) hr = finish(op, &task);

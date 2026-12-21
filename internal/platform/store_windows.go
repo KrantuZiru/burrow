@@ -45,7 +45,7 @@ func StoreDataDir() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(local, "Packages", packageFamily(), "LocalState", "Burrow")
+	return filepath.Join(local, "Packages", packageFamily(), "LocalState", "Bunshare")
 }
 
 // StartedAtSignIn reports whether Windows started the Store version at sign-in,

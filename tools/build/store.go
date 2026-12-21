@@ -12,6 +12,8 @@ import (
 	"strings"
 	"text/template"
 
+	"bunshare/internal/core"
+
 	"golang.org/x/image/draw"
 )
 
@@ -37,10 +39,6 @@ func canStore() string {
 // buildStore makes the package to upload to the Microsoft Store. It isn't
 // signed, because the Store does that, so it can't be installed directly.
 func buildStore(out string) error {
-	version, err := appVersion()
-	if err != nil {
-		return err
-	}
 	b, err := os.ReadFile("assets/store/identity.json")
 	if err != nil {
 		return err
@@ -50,7 +48,7 @@ func buildStore(out string) error {
 	if err := json.Unmarshal(b, &id); err != nil {
 		return fmt.Errorf("assets/store/identity.json: %w", err)
 	}
-	id.Version = version
+	id.Version = core.Version
 
 	dir := filepath.Join(out, "package")
 	if err := os.RemoveAll(dir); err != nil {
@@ -62,7 +60,7 @@ func buildStore(out string) error {
 	if err := buildExe(dir); err != nil {
 		return err
 	}
-	if err := fillManifest(filepath.Join(dir, "AppxManifest.xml"), id); err != nil {
+	if err := fill("assets/store/AppxManifest.xml", filepath.Join(dir, "AppxManifest.xml"), id); err != nil {
 		return err
 	}
 	if err := storeImages(filepath.Join(dir, "images")); err != nil {
@@ -78,19 +76,20 @@ func buildStore(out string) error {
 	if err := run(nil, pri, "new", "/pr", dir, "/cf", conf, "/mn", filepath.Join(dir, "AppxManifest.xml"), "/of", filepath.Join(dir, "resources.pri"), "/o"); err != nil {
 		return err
 	}
-	return run(nil, kitTool("makeappx.exe"), "pack", "/o", "/d", dir, "/p", filepath.Join(out, "burrow.msix"))
+	return run(nil, kitTool("makeappx.exe"), "pack", "/o", "/d", dir, "/p", filepath.Join(out, "bunshare.msix"))
 }
 
-func fillManifest(path string, id any) error {
-	t, err := template.New("AppxManifest.xml").ParseFiles("assets/store/AppxManifest.xml")
+// fill copies a file, filling in the parts in double braces.
+func fill(from, to string, values any) error {
+	t, err := template.ParseFiles(from)
 	if err != nil {
 		return err
 	}
 	var s strings.Builder
-	if err := t.Execute(&s, id); err != nil {
+	if err := t.Execute(&s, values); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(s.String()), 0o644)
+	return os.WriteFile(to, []byte(s.String()), 0o644)
 }
 
 // storeImages scales the icon to the sizes the Start menu, taskbar and Store use.

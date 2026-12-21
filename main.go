@@ -10,9 +10,9 @@ import (
 
 	"fyne.io/fyne/v2/app"
 
-	"burrow/internal/core"
-	"burrow/internal/platform"
-	"burrow/internal/ui"
+	"bunshare/internal/core"
+	"bunshare/internal/platform"
+	"bunshare/internal/ui"
 )
 
 func main() {
@@ -31,7 +31,7 @@ func main() {
 
 	atSignIn := platform.StartedAtSignIn() // Windows only answers this early on
 
-	a := app.NewWithID("io.github.krantuziru.burrow")
+	a := app.NewWithID("io.github.krantuziru.bunshare")
 	a.SetIcon(ui.Icon)
 
 	data, downloads, name := folders(a.Storage().RootURI().Path())
@@ -42,6 +42,9 @@ func main() {
 		data = *dataFlag
 	}
 	data, err := filepath.Abs(data)
+	if err == nil && *dataFlag == "" {
+		err = platform.MoveOldData(data)
+	}
 	if err == nil {
 		err = os.MkdirAll(data, 0o700)
 	}
@@ -61,7 +64,7 @@ func main() {
 		return // the copy already running shows its window instead
 	}
 
-	logPath := filepath.Join(data, "burrow.log")
+	logPath := filepath.Join(data, "bunshare.log")
 	if fi, err := os.Stat(logPath); err == nil && fi.Size() > 1<<20 {
 		os.Rename(logPath, logPath+".old")
 	}
@@ -83,11 +86,11 @@ func main() {
 func folders(appDir string) (data, downloads, name string) {
 	name, _ = os.Hostname()
 	if runtime.GOOS == "android" {
-		return filepath.Join(appDir, "burrow"), "/storage/emulated/0/Download/Bunshare", "Android"
+		return filepath.Join(appDir, "bunshare"), "/storage/emulated/0/Download/Bunshare", "Android"
 	}
-	data = filepath.Join(appDir, "burrow")
+	data = filepath.Join(appDir, "bunshare")
 	if c, err := os.UserConfigDir(); err == nil {
-		data = filepath.Join(c, "Burrow")
+		data = filepath.Join(c, "Bunshare")
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		downloads = filepath.Join(home, "Downloads", "Bunshare")

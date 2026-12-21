@@ -291,7 +291,7 @@ func (d *Dragged) open(f *DragFile, off int64) error {
 	if off > 0 {
 		q.Set("offset", strconv.FormatInt(off, 10))
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://burrow/v1/file?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://bunshare/v1/file?"+q.Encode(), nil)
 	if err != nil {
 		stop()
 		return err

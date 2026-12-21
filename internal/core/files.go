@@ -25,8 +25,10 @@ import (
 // leave the folder even through a symlink or junction.
 
 const (
-	ownPrefix = ".burrow-"
-	trashDir  = ".burrow-trash"
+	ownPrefix = ".bunshare-"
+	trashDir  = ".bunshare-trash"
+	oldPrefix = ".burrow-" // before the app was renamed
+	oldTrash  = ".burrow-trash"
 	maxDepth  = 64
 	maxList   = 200_000
 )
@@ -44,12 +46,18 @@ type Entry struct {
 	ModTime time.Time `json:"mod"`
 }
 
+// isOwn reports whether s is one of the app's own hidden files or folders.
+func isOwn(s string) bool {
+	s = strings.ToLower(s)
+	return strings.HasPrefix(s, ownPrefix) || strings.HasPrefix(s, oldPrefix)
+}
+
 // nameOK reports whether s is one ordinary file name on this system.
 func nameOK(s string) bool {
 	if s == "" || s == "." || s == ".." || len(s) > 1024 || !utf8.ValidString(s) || strings.ContainsAny(s, "/\x00") {
 		return false
 	}
-	if strings.HasPrefix(strings.ToLower(s), ownPrefix) {
+	if isOwn(s) {
 		return false
 	}
 	if runtime.GOOS == "windows" {
@@ -110,7 +118,7 @@ func portableName(s string) string {
 	}
 	low := strings.ToLower(s)
 	// desktop.ini and autorun.inf make Windows act on a folder just by showing it.
-	if s == "" || isDeviceName(s) || strings.HasPrefix(low, ownPrefix) || low == "desktop.ini" || low == "autorun.inf" {
+	if s == "" || isDeviceName(s) || isOwn(low) || low == "desktop.ini" || low == "autorun.inf" {
 		s = "_" + s
 	}
 	return s
@@ -150,10 +158,12 @@ func resolve(root *os.Root, p string) (string, error) {
 		}
 	}
 	// nameOK already blocks the trash folder by name; this also blocks it under
-	// a Windows short name such as BURROW~1.
-	if t, err := root.Lstat(trashDir); err == nil {
-		if fi, err := root.Stat(parts[0]); err == nil && os.SameFile(t, fi) {
-			return "", errBadPath
+	// a Windows short name such as BUNSHARE~1.
+	for _, own := range []string{trashDir, oldTrash} {
+		if t, err := root.Lstat(own); err == nil {
+			if fi, err := root.Stat(parts[0]); err == nil && os.SameFile(t, fi) {
+				return "", errBadPath
+			}
 		}
 	}
 	return filepath.Join(parts...), nil

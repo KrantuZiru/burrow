@@ -13,7 +13,7 @@ Bunshare keeps these in its own settings folder:
 - the name you gave the device, and a key that identifies it
 - the names, IDs and last local network addresses of devices you paired
 - which folders you share, and who may use them
-- `burrow.log`, a record of pairings, uploads, deletes and blocked requests
+- `bunshare.log`, a record of pairings, uploads, deletes and blocked requests
 
 ## What other devices can see
 
@@ -28,7 +28,7 @@ Bunshare refuses connections from outside your local network.
 
 Remove a paired device or shared folder in Bunshare at any time. Uninstalling the
 Microsoft Store version removes its settings and log. For other copies, delete
-the Bunshare settings folder. Files you downloaded, and the hidden `.burrow-trash`
+the Bunshare settings folder. Files you downloaded, and the hidden `.bunshare-trash`
 folders inside shared folders, stay until you delete them.
 
 ## Questions

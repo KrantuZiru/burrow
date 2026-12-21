@@ -412,7 +412,7 @@ func (n *Node) fetchOnce(j *job, peerID, share, from string, root *os.Root, dir 
 	ctx, timer, stop := stallGuard(j.ctx)
 	defer stop()
 	q := url.Values{"share": {share}, "path": {from}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://burrow/v1/file?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://bunshare/v1/file?"+q.Encode(), nil)
 	if err != nil {
 		return "", err
 	}
@@ -598,7 +598,7 @@ func (n *Node) send(j *job, peerID, share, dir, name string, src io.Reader, size
 		"size": {strconv.FormatInt(size, 10)}, "mod": {strconv.FormatInt(ms, 10)}}
 	trailer := http.Header{"X-Sha256": nil}
 	body := &watched{r: src, j: j, timer: timer, h: sha256.New(), atEOF: func(sum string) { trailer.Set("X-Sha256", sum) }}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, "https://burrow/v1/file?"+q.Encode(), io.NopCloser(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, "https://bunshare/v1/file?"+q.Encode(), io.NopCloser(body))
 	if err != nil {
 		return err
 	}

@@ -13,6 +13,9 @@ import (
 	"time"
 )
 
+// Version is shown in Settings and used for every platform's package.
+const Version = "1.1.0"
+
 const DefaultPort = 47800
 
 // Access levels a share can give a paired device. Absent means no access.

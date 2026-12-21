@@ -6,7 +6,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
-	"burrow/internal/core"
+	"bunshare/internal/core"
 )
 
 func TestDragRow(t *testing.T) {

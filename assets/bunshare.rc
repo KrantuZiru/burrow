@@ -1,7 +1,8 @@
-1 ICON "assets/burrow.ico"
+// tools/build fills in the parts in double braces.
+1 ICON "assets/bunshare.ico"
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION {{.Commas}}
+PRODUCTVERSION {{.Commas}}
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -9,7 +10,7 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Bunshare"
       VALUE "ProductName", "Bunshare"
-      VALUE "FileVersion", "1.0.0"
+      VALUE "FileVersion", "{{.Version}}"
     END
   END
   BLOCK "VarFileInfo"

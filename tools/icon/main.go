@@ -82,7 +82,7 @@ func main() {
 		off += len(p)
 		body.Write(p)
 	}
-	for path, b := range map[string][]byte{"internal/ui/icon.png": draw(512), "assets/burrow.ico": append(head.Bytes(), body.Bytes()...)} {
+	for path, b := range map[string][]byte{"internal/ui/icon.png": draw(512), "assets/bunshare.ico": append(head.Bytes(), body.Bytes()...)} {
 		if err := os.WriteFile(path, b, 0o644); err != nil {
 			log.Fatal(err)
 		}

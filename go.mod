@@ -1,4 +1,4 @@
-module burrow
+module bunshare
 
 go 1.27.5
 

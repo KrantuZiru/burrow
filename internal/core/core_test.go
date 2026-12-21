@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -108,7 +109,7 @@ func raw(t *testing.T, n, to *Node, method, path string, q url.Values, body stri
 	t.Helper()
 	c := n.newClient(to.ID(), to.addrT)
 	defer c.close()
-	req, _ := http.NewRequest(method, "https://burrow"+path+"?"+q.Encode(), strings.NewReader(body))
+	req, _ := http.NewRequest(method, "https://bunshare"+path+"?"+q.Encode(), strings.NewReader(body))
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -363,7 +364,7 @@ func TestCantLeaveTheShare(t *testing.T) {
 	}
 
 	bad := []string{"..", "../outside/secret.txt", "ok/../../outside/secret.txt", "./ok", "/etc/passwd", "ok//f.txt", "ok/",
-		"jump", "jump/secret.txt", "ok/\x00", trashDir, strings.ToUpper(trashDir), strings.Repeat("a/", 100) + "a"}
+		"jump", "jump/secret.txt", "ok/\x00", trashDir, strings.ToUpper(trashDir), oldTrash, strings.Repeat("a/", 100) + "a"}
 	if runtime.GOOS == "windows" {
 		bad = append(bad, `..\outside\secret.txt`, `ok\..\..\outside\secret.txt`, `C:\Windows\win.ini`, `C:`, `\\localhost\c$`,
 			`\\?\C:\Windows`, "ok/f.txt:stream", "ok/f.txt::$DATA", "NUL", "con.txt", "COM1", "ok/f.txt.", "ok /f.txt", "ok./f.txt")
@@ -398,7 +399,7 @@ func TestUploadNamesAreMadeSafe(t *testing.T) {
 	a, b := newNode(t, "A"), newNode(t, "B")
 	pairNodes(t, a, b)
 	id, dir := shareDir(t, b, a, AccessWrite)
-	for _, name := range []string{"../evil", `..\evil`, "..", "", "a:b", "NUL", "com1.txt", "desktop.ini", "AUTORUN.INF", ".burrow-trash", "x. ", "gpj\u202e.exe"} {
+	for _, name := range []string{"../evil", `..\evil`, "..", "", "a:b", "NUL", "com1.txt", "desktop.ini", "AUTORUN.INF", ".bunshare-trash", ".Burrow-trash", "x. ", "gpj\u202e.exe"} {
 		got, err := a.Mkdir(context.Background(), b.ID(), id, "", name)
 		if err != nil {
 			t.Errorf("%q: %v", name, err)
@@ -527,7 +528,7 @@ func TestRoundTrip(t *testing.T) {
 	if len(kept) != 1 {
 		t.Error("deleted folder isn't in the trash")
 	}
-	left, _ := filepath.Glob(filepath.Join(dir, ".burrow-*.part"))
+	left, _ := filepath.Glob(filepath.Join(dir, ".bunshare-*.part"))
 	if len(left) != 0 {
 		t.Errorf("leftover temp files: %v", left)
 	}
@@ -613,7 +614,7 @@ func TestFakeAnnouncements(t *testing.T) {
 	a.disc.seen = map[string]*Nearby{}
 	a.disc.replied = map[netip.Addr]time.Time{}
 	lan := netip.MustParseAddr("192.168.1.9")
-	good := announcement{Burrow: 1, ID: strings.Repeat("a", 52), Name: "x\n\u202e" + strings.Repeat("y", 500), Port: 1}
+	good := announcement{Bunshare: 1, ID: strings.Repeat("a", 52), Name: "x\n\u202e" + strings.Repeat("y", 500), Port: 1}
 	send := func(m announcement, ip netip.Addr) { b, _ := json.Marshal(m); a.handleAnnouncement(b, ip) }
 
 	a.handleAnnouncement([]byte("garbage"), lan)
@@ -787,5 +788,28 @@ func TestFailureIsReportedAndOrderIsByName(t *testing.T) {
 	}
 	if a.Moved() != 4 {
 		t.Errorf("counted %d bytes", a.Moved())
+	}
+}
+
+// Copies from when the app was called Burrow announce themselves by that name,
+// look for it in others, and use it to work out the pairing code.
+func TestWorksWithOldCopies(t *testing.T) {
+	if s := string(newNode(t, "a").announcement(false)); !strings.Contains(s, `"burrow":1`) {
+		t.Errorf("announcement %s", s)
+	}
+	old := func(label string, parts ...string) []byte {
+		h := sha256.New()
+		for _, p := range append([]string{label}, parts...) {
+			binary.Write(h, binary.BigEndian, uint32(len(p)))
+			io.WriteString(h, p)
+		}
+		return h.Sum(nil)
+	}
+	if !bytes.Equal(pairCommit("A", "B", []byte("nb")), old("burrow pair commit v1", "A", "B", "nb")) {
+		t.Error("the pairing commitment changed")
+	}
+	n := binary.BigEndian.Uint64(old("burrow pair code v1", "A", "B", "na", "nb")) % 1_000_000
+	if got := pairCode("A", "B", []byte("na"), []byte("nb")); got != fmt.Sprintf("%03d %03d", n/1000, n%1000) {
+		t.Errorf("the pairing code changed: %s", got)
 	}
 }

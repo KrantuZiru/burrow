@@ -14,9 +14,9 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"burrow/internal/core"
-	"burrow/internal/dragout"
-	"burrow/internal/platform"
+	"bunshare/internal/core"
+	"bunshare/internal/dragout"
+	"bunshare/internal/platform"
 )
 
 // browser shows what one paired device shares with us. With no share open it
@@ -392,7 +392,7 @@ func (b *browser) delete() {
 	if len(items) > 1 {
 		what = "these " + strconv.Itoa(len(items)) + " items"
 	}
-	dialog.ShowConfirm("Delete "+what+"?", "They move to a hidden .burrow-trash folder inside the shared folder,\nwhere the owner can get them back.", func(ok bool) {
+	dialog.ShowConfirm("Delete "+what+"?", "They move to a hidden .bunshare-trash folder inside the shared folder,\nwhere the owner can get them back.", func(ok bool) {
 		if !ok {
 			return
 		}
@@ -495,8 +495,12 @@ func newSettings(u *UI) *settingsTab {
 		s.fwBox,
 		group("This device's address", s.addr),
 		group("Key fingerprint", id),
-		widget.NewLabelWithStyle("Art by Lilith", fyne.TextAlignCenter, fyne.TextStyle{}),
 	)
+	if fyne.CurrentDevice().IsMobile() { // too narrow for two columns
+		s.view = scrollPage(container.NewVBox(s.view, about()))
+	} else {
+		s.view = container.NewBorder(nil, nil, nil, container.NewVBox(layout.NewSpacer(), about()), scrollPage(s.view))
+	}
 	return s
 }
 

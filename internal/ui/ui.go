@@ -24,8 +24,8 @@ import (
 	"fyne.io/fyne/v2/widget"
 	"github.com/ncruces/zenity"
 
-	"burrow/internal/core"
-	"burrow/internal/platform"
+	"bunshare/internal/core"
+	"bunshare/internal/platform"
 )
 
 //go:embed icon.png
@@ -34,9 +34,10 @@ var iconPNG []byte
 var Icon = fyne.NewStaticResource("icon.png", iconPNG)
 
 type UI struct {
-	app  fyne.App
-	win  fyne.Window
-	node *core.Node
+	app     fyne.App
+	win     fyne.Window // nil until first shown
+	content fyne.CanvasObject
+	node    *core.Node
 
 	tabs      *tabs
 	title     *canvas.Text // on the orange strip
@@ -60,7 +61,7 @@ type UI struct {
 // Run shows the app until it is quit.
 func Run(a fyne.App, node *core.Node, hidden bool, ready func(show func())) {
 	a.Settings().SetTheme(newTheme(node.Config().SegoeFont))
-	u := &UI{app: a, node: node, win: a.NewWindow("Bunshare")}
+	u := &UI{app: a, node: node}
 	u.build()
 	node.OnChange = u.changed
 	node.OnTransferFailed = func() { fyne.Do(u.transfers.failed) }
@@ -84,8 +85,28 @@ func (u *UI) startNode() {
 	u.refresh()
 }
 
+// window makes the window the first time it's needed. Fyne crashes if its
+// settings or Windows' light or dark mode change while there is a window that
+// was never shown, which is how the app would otherwise wait in the tray.
+func (u *UI) window() fyne.Window {
+	if u.win != nil {
+		return u.win
+	}
+	u.win = u.app.NewWindow("Bunshare")
+	u.win.SetIcon(Icon)
+	u.win.SetPadded(false)
+	u.win.SetContent(u.content)
+	u.win.Resize(fyne.NewSize(960, 640))
+	u.win.CenterOnScreen()
+	u.win.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) { u.browser.dropped(uris) })
+	if _, ok := u.app.(desktop.App); ok {
+		u.win.SetCloseIntercept(u.win.Hide)
+	}
+	return u.win
+}
+
 func (u *UI) show() {
-	u.win.Show()
+	u.window().Show()
 	u.win.RequestFocus()
 	if w, ok := u.win.(driver.NativeWindow); ok { // the title bar matches BunnyBot's
 		w.RunNative(func(c any) {
@@ -114,11 +135,12 @@ func (u *UI) refreshStrip() {
 	}
 	u.title.TextSize, u.online.TextSize = theme.TextSize(), theme.TextSize()
 	u.pauseBtn.Refresh()
-	u.win.Content().Refresh()
+	if u.win != nil {
+		u.content.Refresh()
+	}
 }
 
 func (u *UI) build() {
-	u.win.SetIcon(Icon)
 	u.browser = newBrowser(u)
 	u.devices = container.NewVBox()
 	u.shares = container.NewVBox()
@@ -157,7 +179,7 @@ func (u *UI) build() {
 	u.tabs.add("Devices", devicesTab)
 	u.tabs.add("Shared folders", container.NewBorder(container.NewVBox(hint, container.NewHBox(addShare)), nil, nil, nil, scrollPage(u.shares)))
 	u.tabs.add("Transfers", u.transfers.view)
-	u.tabs.add("Settings", scrollPage(u.settings.view))
+	u.tabs.add("Settings", u.settings.view)
 
 	u.title, u.online = canvas.NewText("", colWhite), canvas.NewText("", colWhite)
 	u.pauseBtn = newButton("Pause sharing", nil, u.togglePause)
@@ -165,13 +187,9 @@ func (u *UI) build() {
 	if !fyne.CurrentDevice().IsMobile() { // the window's X only hides Bunshare
 		buttons = append(buttons, newButton("Quit", nil, u.app.Quit))
 	}
-	u.win.SetPadded(false)
-	u.win.SetContent(container.NewBorder(container.NewVBox(strip(u.title, u.online, buttons...), container.NewGridWrap(fyne.NewSize(1, 2))), nil, nil, nil, u.tabs.build()))
-	u.win.Resize(fyne.NewSize(960, 640))
-	u.win.CenterOnScreen()
+	u.content = container.NewBorder(container.NewVBox(strip(u.title, u.online, buttons...), container.NewGridWrap(fyne.NewSize(1, 2))), nil, nil, nil, u.tabs.build())
 	u.app.Lifecycle().SetOnEnteredForeground(func() { u.focused = true })
 	u.app.Lifecycle().SetOnExitedForeground(func() { u.focused = false })
-	u.win.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) { u.browser.dropped(uris) })
 
 	if d, ok := u.app.(desktop.App); ok {
 		u.pauseItem = fyne.NewMenuItem("Pause sharing", u.togglePause)
@@ -183,7 +201,6 @@ func (u *UI) build() {
 		}
 		d.SetSystemTrayIcon(Icon)
 		d.SetSystemTrayMenu(u.trayMenu) // adds Quit by itself
-		u.win.SetCloseIntercept(u.win.Hide)
 	}
 	go func() { // progress bars and the pairing countdown
 		for range time.Tick(400 * time.Millisecond) {

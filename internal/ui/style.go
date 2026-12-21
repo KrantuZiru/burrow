@@ -13,6 +13,8 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+
+	"bunshare/internal/core"
 )
 
 // The same look as BunnyBot's theme.py: orange on dark grey, with square
@@ -495,9 +497,28 @@ func (stripLayout) Layout(o []fyne.CanvasObject, s fyne.Size) {
 	}
 }
 
+// --- about ---
+
+// By Arctus. The original, full-size drawing is assets/about.png.
+//
+//go:embed about.png
+var aboutPNG []byte
+
+// about is the picture, version and credit in the corner of Settings.
+func about() fyne.CanvasObject {
+	art := canvas.NewImageFromResource(fyne.NewStaticResource("about.png", aboutPNG))
+	art.FillMode = canvas.ImageFillContain
+	art.ScaleMode = canvas.ImageScaleSmooth
+	art.SetMinSize(fyne.NewSize(200, 197.5))
+	line := func(s string, bold bool) fyne.CanvasObject {
+		return widget.NewLabelWithStyle(s, fyne.TextAlignCenter, fyne.TextStyle{Bold: bold})
+	}
+	return container.NewVBox(sunken(art), line("Bunshare "+core.Version, true), line("Art above by Arctus", false), line("Other art by Lilith", false))
+}
+
 // --- empty screens ---
 
-// The original, full-size drawing is assets/lilith.png.
+// By Lilith. The original, full-size drawing is assets/lilith.png.
 //
 //go:embed lilith.png
 var lilithPNG []byte

@@ -26,12 +26,15 @@ const (
 
 var discoveryGroup = net.IPv4(239, 255, 71, 80)
 
+// The app was called Burrow until 1.0. Older copies still look for that name in
+// announcements, in the X-Burrow-Port header and in the pairing code's hash, so
+// changing it there would cut them off.
 type announcement struct {
-	Burrow int    `json:"burrow"`
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Port   int    `json:"port"`
-	Ask    bool   `json:"ask,omitempty"`
+	Bunshare int    `json:"burrow"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Port     int    `json:"port"`
+	Ask      bool   `json:"ask,omitempty"`
 }
 
 type Nearby struct {
@@ -84,7 +87,7 @@ func (n *Node) announcement(ask bool) []byte {
 	if cfg.Paused {
 		return nil
 	}
-	b, _ := json.Marshal(announcement{Burrow: 1, ID: n.ident.ID, Name: cfg.Name, Port: n.Port(), Ask: ask})
+	b, _ := json.Marshal(announcement{Bunshare: 1, ID: n.ident.ID, Name: cfg.Name, Port: n.Port(), Ask: ask})
 	return b
 }
 
@@ -165,7 +168,7 @@ func validID(s string) bool {
 
 func (n *Node) handleAnnouncement(b []byte, ip netip.Addr) {
 	var m announcement
-	if json.Unmarshal(b, &m) != nil || m.Burrow != 1 || !validID(m.ID) || m.ID == n.ident.ID ||
+	if json.Unmarshal(b, &m) != nil || m.Bunshare != 1 || !validID(m.ID) || m.ID == n.ident.ID ||
 		m.Port < 1 || m.Port > 65535 || !isLocal(ip) {
 		return
 	}

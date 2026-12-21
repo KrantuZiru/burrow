@@ -3,8 +3,8 @@
 Share folders between your own devices, directly over your local network. No
 cloud, no accounts, no Windows file sharing.
 
-It used to be called Burrow, so the files, settings folder and this repository still
-use that name. Old and new copies work together.
+It used to be called Burrow. The first run takes over that version's settings and
+paired devices, and old and new copies work together.
 
 ## Download
 
@@ -12,9 +12,9 @@ Get it from [Releases](https://github.com/KrantuZiru/burrow/releases/latest).
 The Windows file isn't signed, so Windows may warn about an unknown app:
 choose **More info**, then **Run anyway**.
 
-On Linux: `tar xzf burrow-linux.tar.gz`, then `./burrow`.
+On Linux: `tar xzf bunshare-linux.tar.gz`, then `./bunshare`.
 
-On a Mac (macOS 12 or newer, Apple chip or Intel): open `burrow-macos.tar.gz`
+On a Mac (macOS 12 or newer, Apple chip or Intel): open `bunshare-macos.tar.gz`
 and move **Bunshare** to Applications. It isn't signed by Apple, so the first time,
 open it, then go to System Settings, **Privacy & Security**, and choose
 **Open Anyway**. When asked, allow it to find devices on your local network.
@@ -73,21 +73,21 @@ The GitHub workflow reads the same file, so the switches work there too.
 - **Folder escapes** are blocked twice: names are checked, and files are opened
   through Go's `os.Root`, which won't follow links out of the folder.
 - **Received files** are checksummed, never replace an existing file, and are
-  never opened. Remote deletes move to a hidden `.burrow-trash` folder in the
+  never opened. Remote deletes move to a hidden `.bunshare-trash` folder in the
   share. Nothing empties it automatically.
 - Connections from internet addresses are dropped.
 
 It can't protect you from one of your own paired devices being hacked: it could
 do whatever you allowed it to do. Give "add and delete" access sparingly.
 
-`burrow.log`, in the settings folder, records pairings, uploads, deletes and
+`bunshare.log`, in the settings folder, records pairings, uploads, deletes and
 blocked requests.
 
 See also the [privacy policy](PRIVACY.md).
 
 ## Credits
 
-Art by Lilith.
+Art by Arctus (the picture in Settings) and Lilith (the empty screens).
 
 ## Tests
 

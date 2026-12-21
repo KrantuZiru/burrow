@@ -110,7 +110,7 @@ func TestDragOutCancelled(t *testing.T) {
 	if x := waitTransfers(t, a); len(x) != 1 || x[0].State != Cancelled {
 		t.Fatalf("%+v", x)
 	}
-	d = a.DragOut(b.ID(), id, "", e) // cancelled in Burrow halfway
+	d = a.DragOut(b.ID(), id, "", e) // cancelled in Bunshare halfway
 	d.ReadAt(0, make([]byte, 1000), 0)
 	for _, x := range a.Transfers() {
 		a.CancelTransfer(x.ID)

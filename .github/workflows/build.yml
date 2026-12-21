@@ -8,8 +8,8 @@ jobs:
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
       - id: m
         run: echo "matrix=$(go run ./tools/build -matrix)" >> "$GITHUB_OUTPUT"
@@ -20,8 +20,8 @@ jobs:
       matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev
@@ -29,7 +29,7 @@ jobs:
       - shell: bash
         run: |
           set -o pipefail
-          go test ./internal/core 2>&1 | tee test.log || {
+          go test ./internal/core ./internal/platform 2>&1 | tee test.log || {
             grep -E -- '--- FAIL|_test\.go:[0-9]+|panic:|FAIL' test.log | head -40 | sed 's/^/::error::/'
             exit 1
           }
@@ -40,10 +40,10 @@ jobs:
         shell: powershell
         run: ./tools/build/store_test.ps1
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: burrow-${{ matrix.platform }}
-          path: ${{ matrix.platform == 'store' && 'dist/store/burrow.msix' || format('dist/{0}', matrix.platform) }}
+          name: bunshare-${{ matrix.platform }}
+          path: ${{ matrix.platform == 'store' && 'dist/store/bunshare.msix' || format('dist/{0}', matrix.platform) }}
   # Pushing a tag such as v0.1.0 publishes a release with every platform.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -52,22 +52,22 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { path: in }
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir out
-          [ ! -d in/burrow-windows ] || cp in/burrow-windows/burrow.exe out/burrow.exe
-          if [ -d in/burrow-linux ]; then
-            chmod +x in/burrow-linux/burrow
-            tar czf out/burrow-linux.tar.gz -C in/burrow-linux burrow
+          [ ! -d in/bunshare-windows ] || cp in/bunshare-windows/bunshare.exe out/bunshare.exe
+          if [ -d in/bunshare-linux ]; then
+            chmod +x in/bunshare-linux/bunshare
+            tar czf out/bunshare-linux.tar.gz -C in/bunshare-linux bunshare
           fi
-          if [ -d in/burrow-macos ]; then
-            chmod -R +x in/burrow-macos/Bunshare.app/Contents/MacOS
-            tar czf out/burrow-macos.tar.gz -C in/burrow-macos Bunshare.app
+          if [ -d in/bunshare-macos ]; then
+            chmod -R +x in/bunshare-macos/Bunshare.app/Contents/MacOS
+            tar czf out/bunshare-macos.tar.gz -C in/bunshare-macos Bunshare.app
           fi
-          [ ! -d in/burrow-android ] || cp in/burrow-android/Bunshare.apk out/burrow.apk
+          [ ! -d in/bunshare-android ] || cp in/bunshare-android/Bunshare.apk out/bunshare.apk
           (cd out && sha256sum * > SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Bunshare ${GITHUB_REF_NAME#v}" --generate-notes \
-            --notes "**Windows:** burrow.exe. It isn't signed, so if Windows warns about an unknown app, choose More info, then Run anyway. Put it where you want to keep it before the first run. **Linux:** burrow-linux.tar.gz. **Mac:** burrow-macos.tar.gz, one app for Apple-chip and Intel Macs, macOS 12 or newer. It isn't signed by Apple, so the first time, open it, then go to System Settings, Privacy & Security, and choose Open Anyway. Allow it to find devices on your local network when asked."
+            --notes "**Windows:** bunshare.exe. It isn't signed, so if Windows warns about an unknown app, choose More info, then Run anyway. Put it where you want to keep it before the first run. **Linux:** bunshare-linux.tar.gz. **Mac:** bunshare-macos.tar.gz, one app for Apple-chip and Intel Macs, macOS 12 or newer. It isn't signed by Apple, so the first time, open it, then go to System Settings, Privacy & Security, and choose Open Anyway. Allow it to find devices on your local network when asked."

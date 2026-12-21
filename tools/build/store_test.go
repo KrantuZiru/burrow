@@ -15,7 +15,7 @@ func TestStoreFiles(t *testing.T) {
 	dir := t.TempDir()
 	manifest := filepath.Join(dir, "AppxManifest.xml")
 	id := struct{ Name, DisplayName, Publisher, PublisherDisplayName, Version string }{"N", "Bunshare", "CN=X", "P", "1.2.3"}
-	if err := fillManifest(manifest, id); err != nil {
+	if err := fill("assets/store/AppxManifest.xml", manifest, id); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(manifest)

@@ -13,8 +13,8 @@
 
 ## Every release
 
-1. Set the version in `assets/burrow.rc` (all three places) and push.
-2. Download `burrow-store` from the workflow run, and upload the `burrow.msix` inside it.
+1. Change `Version` in `internal/core/store.go` and push.
+2. Download `bunshare-store` from the workflow run, and upload the `bunshare.msix` inside it.
    It isn't signed, because the Store signs it.
 
 ## Listing

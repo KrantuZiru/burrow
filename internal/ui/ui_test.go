@@ -17,7 +17,7 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
-	"burrow/internal/core"
+	"bunshare/internal/core"
 )
 
 func node(t *testing.T, name string) *core.Node {
@@ -52,9 +52,9 @@ func until(t *testing.T, what string, ok func() bool) {
 	t.Fatal("timed out: " + what)
 }
 
-// Set BURROW_SHOTS to a folder to keep pictures of each step.
+// Set BUNSHARE_SHOTS to a folder to keep pictures of each step.
 func shot(t *testing.T, u *UI, name string) {
-	dir := os.Getenv("BURROW_SHOTS")
+	dir := os.Getenv("BUNSHARE_SHOTS")
 	if dir == "" {
 		return
 	}
@@ -90,10 +90,10 @@ func TestBrowseDownloadUpload(t *testing.T) {
 	b.SetAccess(id, a.ID(), core.AccessRead)
 
 	app := test.NewTempApp(t)
-	app.Settings().SetTheme(newTheme(os.Getenv("BURROW_SEGOE") != ""))
-	u := &UI{app: app, node: a, win: app.NewWindow("Bunshare")}
-	owner := &UI{app: app, node: b, win: app.NewWindow("Bunshare")}
-	fyne.DoAndWait(func() { u.build(); u.win.Show(); owner.build(); owner.win.Show() })
+	app.Settings().SetTheme(newTheme(os.Getenv("BUNSHARE_SEGOE") != ""))
+	u := &UI{app: app, node: a}
+	owner := &UI{app: app, node: b}
+	fyne.DoAndWait(func() { u.build(); u.window().Show(); owner.build(); owner.window().Show() })
 	a.OnChange, b.OnChange = u.changed, owner.changed
 	a.OnTransferFailed = func() { fyne.Do(func() { u.transfers.unseen++; u.transfers.badge() }) }
 	br := u.browser

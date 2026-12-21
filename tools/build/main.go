@@ -15,10 +15,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"bunshare/internal/core"
 )
 
 const (
-	appID    = "io.github.krantuziru.burrow"
+	appID    = "io.github.krantuziru.bunshare"
 	fyneTool = "fyne.io/tools/cmd/fyne@v1.7.5"
 )
 
@@ -51,7 +53,7 @@ var targets = []target{
 	{"windows", "windows-latest", needHost("windows", "Windows"), buildExe},
 	{"store", "windows-latest", canStore, buildStore},
 	{"linux", "ubuntu-22.04", needHost("linux", "Linux"), func(out string) error {
-		return goBuild(filepath.Join(out, "burrow"), "-s -w")
+		return goBuild(filepath.Join(out, "bunshare"), "-s -w")
 	}},
 	{"macos", "macos-latest", needHost("darwin", "a Mac"), buildMac},
 	{"android", "ubuntu-22.04", func() string {
@@ -68,21 +70,22 @@ var targets = []target{
 }
 
 func buildExe(out string) error {
-	const syso = "burrow_windows_amd64.syso" // the go tool links this in: icon and version
-	if err := run(nil, "windres", "-i", "assets/burrow.rc", "-O", "coff", "-o", syso); err != nil {
+	const syso = "bunshare_windows_amd64.syso" // the go tool links this in: icon and version
+	rc := filepath.Join(os.TempDir(), fmt.Sprintf("bunshare-%d.rc", os.Getpid()))
+	defer os.Remove(rc)
+	if err := fill("assets/bunshare.rc", rc, struct{ Version, Commas string }{core.Version, strings.ReplaceAll(core.Version, ".", ",") + ",0"}); err != nil {
+		return err
+	}
+	if err := run(nil, "windres", "-i", rc, "-O", "coff", "-o", syso); err != nil {
 		return err
 	}
 	defer os.Remove(syso)
-	return goBuild(filepath.Join(out, "burrow.exe"), "-s -w -H=windowsgui")
+	return goBuild(filepath.Join(out, "bunshare.exe"), "-s -w -H=windowsgui")
 }
 
 // buildMac makes one Bunshare.app that runs on both Apple-chip and Intel Macs.
 func buildMac(out string) error {
-	version, err := appVersion()
-	if err != nil {
-		return err
-	}
-	tmp, err := os.MkdirTemp("", "burrow-mac")
+	tmp, err := os.MkdirTemp("", "bunshare-mac")
 	if err != nil {
 		return err
 	}
@@ -91,7 +94,7 @@ func buildMac(out string) error {
 	slices := []string{}
 	for _, arch := range []string{"arm64", "amd64"} {
 		clangArch := map[string]string{"arm64": "arm64", "amd64": "x86_64"}[arch]
-		exe := filepath.Join(tmp, "burrow-"+arch)
+		exe := filepath.Join(tmp, "bunshare-"+arch)
 		env := []string{"CGO_ENABLED=1", "GOOS=darwin", "GOARCH=" + arch,
 			"CC=clang -arch " + clangArch, "MACOSX_DEPLOYMENT_TARGET=" + minMac,
 			"CGO_CFLAGS=-mmacosx-version-min=" + minMac, "CGO_LDFLAGS=-mmacosx-version-min=" + minMac}
@@ -108,7 +111,7 @@ func buildMac(out string) error {
 	os.RemoveAll(app)
 	os.RemoveAll("Bunshare.app")
 	if err := run(nil, "go", "run", fyneTool, "package", "-os", "darwin", "-executable", exe, "-icon", "internal/ui/icon.png",
-		"-name", "Bunshare", "-app-id", appID, "-app-version", version, "-release"); err != nil {
+		"-name", "Bunshare", "-app-id", appID, "-app-version", core.Version, "-release"); err != nil {
 		return err
 	}
 	if err := os.Rename("Bunshare.app", app); err != nil {
@@ -122,23 +125,6 @@ func buildMac(out string) error {
 	}
 	// The Info.plist changed after packaging, so seal the app again (no identity: ad hoc).
 	return run(nil, "codesign", "--force", "--deep", "--sign", "-", app)
-}
-
-// appVersion reads the version from the Windows resource file, so there is one place to change it.
-func appVersion() (string, error) {
-	b, err := os.ReadFile("assets/burrow.rc")
-	if err != nil {
-		return "", err
-	}
-	for _, line := range strings.Split(string(b), "\n") {
-		if i := strings.Index(line, `"FileVersion", "`); i >= 0 {
-			v := line[i+len(`"FileVersion", "`):]
-			if j := strings.Index(v, `"`); j > 0 {
-				return v[:j], nil
-			}
-		}
-	}
-	return "", fmt.Errorf("assets/burrow.rc: no FileVersion")
 }
 
 func run(env []string, name string, args ...string) error {

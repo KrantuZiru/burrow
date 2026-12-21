@@ -179,7 +179,7 @@ func (c *peerClient) call(ctx context.Context, path string, q url.Values, in, ou
 		}
 		method, body = http.MethodPost, bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "https://burrow"+path+"?"+q.Encode(), body)
+	req, err := http.NewRequestWithContext(ctx, method, "https://bunshare"+path+"?"+q.Encode(), body)
 	if err != nil {
 		return err
 	}

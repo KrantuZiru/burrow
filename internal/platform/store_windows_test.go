@@ -7,9 +7,9 @@ import (
 )
 
 // The build workflow runs this twice: normally, and inside the installed
-// package with BURROW_STORE_TEST set, where the Windows calls can work.
+// package with BUNSHARE_STORE_TEST set, where the Windows calls can work.
 func TestStoreVersion(t *testing.T) {
-	if os.Getenv("BURROW_STORE_TEST") == "" {
+	if os.Getenv("BUNSHARE_STORE_TEST") == "" {
 		if FromStore() || StoreDataDir() != "" || StartedAtSignIn() {
 			t.Error("an ordinary copy thinks it came from the Store")
 		}

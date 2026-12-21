@@ -30,10 +30,10 @@ func autostartFile() (path, content string, err error) {
 	if runtime.GOOS == "darwin" {
 		home, err := os.UserHomeDir()
 		esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(exe)
-		return filepath.Join(home, "Library", "LaunchAgents", "burrow.plist"), `<?xml version="1.0" encoding="UTF-8"?>
+		return filepath.Join(home, "Library", "LaunchAgents", "bunshare.plist"), `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>Label</key><string>burrow</string>
+<key>Label</key><string>bunshare</string>
 <key>ProgramArguments</key><array><string>` + esc + `</string><string>` + HiddenFlag + `</string></array>
 <key>RunAtLoad</key><true/>
 </dict></plist>
@@ -42,7 +42,7 @@ func autostartFile() (path, content string, err error) {
 	cfg, err := os.UserConfigDir()
 	// Quoting rules of the desktop entry format.
 	esc := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`, `%`, `%%`).Replace(exe)
-	return filepath.Join(cfg, "autostart", "burrow.desktop"), "[Desktop Entry]\nType=Application\nName=Bunshare\nExec=\"" + esc + "\" " + HiddenFlag + "\nTerminal=false\n", err
+	return filepath.Join(cfg, "autostart", "bunshare.desktop"), "[Desktop Entry]\nType=Application\nName=Bunshare\nExec=\"" + esc + "\" " + HiddenFlag + "\nTerminal=false\n", err
 }
 
 func Autostart() bool {
@@ -51,8 +51,7 @@ func Autostart() bool {
 		return false
 	}
 	b, err := os.ReadFile(p)
-	// Files written before the app was renamed say Burrow.
-	return err == nil && strings.Replace(string(b), "\nName=Burrow\n", "\nName=Bunshare\n", 1) == want
+	return err == nil && string(b) == want
 }
 
 func SetAutostart(on bool) error {
@@ -70,6 +69,18 @@ func SetAutostart(on bool) error {
 		return err
 	}
 	return os.WriteFile(p, []byte(content), 0o644)
+}
+
+// moveOldAutostart replaces the startup file from when the app was called Burrow.
+func moveOldAutostart() {
+	p, _, err := autostartFile()
+	if err != nil {
+		return
+	}
+	old := filepath.Join(filepath.Dir(p), strings.Replace(filepath.Base(p), "bunshare", "burrow", 1))
+	if os.Remove(old) == nil {
+		SetAutostart(true)
+	}
 }
 
 func FromStore() bool          { return false }

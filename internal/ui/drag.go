@@ -5,8 +5,8 @@ import (
 	"fyne.io/fyne/v2/driver"
 	"fyne.io/fyne/v2/widget"
 
-	"burrow/internal/core"
-	"burrow/internal/dragout"
+	"bunshare/internal/core"
+	"bunshare/internal/dragout"
 )
 
 // dragRow is a row of the file list that can be dragged out of the window.
