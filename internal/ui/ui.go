@@ -1,4 +1,4 @@
-// Package ui is Burrow's window and tray icon.
+// Package ui is Bunshare's window and tray icon.
 package ui
 
 import (
@@ -60,7 +60,7 @@ type UI struct {
 // Run shows the app until it is quit.
 func Run(a fyne.App, node *core.Node, hidden bool, ready func(show func())) {
 	a.Settings().SetTheme(newTheme(node.Config().SegoeFont))
-	u := &UI{app: a, node: node, win: a.NewWindow("Burrow")}
+	u := &UI{app: a, node: node, win: a.NewWindow("Bunshare")}
 	u.build()
 	node.OnChange = u.changed
 	node.OnTransferFailed = func() { fyne.Do(u.transfers.failed) }
@@ -162,7 +162,7 @@ func (u *UI) build() {
 	u.title, u.online = canvas.NewText("", colWhite), canvas.NewText("", colWhite)
 	u.pauseBtn = newButton("Pause sharing", nil, u.togglePause)
 	buttons := []fyne.CanvasObject{u.pauseBtn}
-	if !fyne.CurrentDevice().IsMobile() { // the window's X only hides Burrow
+	if !fyne.CurrentDevice().IsMobile() { // the window's X only hides Bunshare
 		buttons = append(buttons, newButton("Quit", nil, u.app.Quit))
 	}
 	u.win.SetPadded(false)
@@ -175,7 +175,7 @@ func (u *UI) build() {
 
 	if d, ok := u.app.(desktop.App); ok {
 		u.pauseItem = fyne.NewMenuItem("Pause sharing", u.togglePause)
-		u.trayMenu = fyne.NewMenu("Burrow", fyne.NewMenuItem("Open Burrow", u.show), u.pauseItem)
+		u.trayMenu = fyne.NewMenu("Bunshare", fyne.NewMenuItem("Open Bunshare", u.show), u.pauseItem)
 		if platform.CanAutostart {
 			u.startItem = fyne.NewMenuItem("Run on startup", func() { u.setStartup(!platform.Autostart()) })
 			u.startItem.Checked = platform.Autostart()
@@ -307,7 +307,7 @@ func (u *UI) refreshDevices() {
 			container.NewCenter(container.NewGridWrap(fyne.NewSize(12, 12), dot)), nil, b))
 	}
 	if len(cfg.Peers) == 0 {
-		l := widget.NewLabel("None yet. Start Burrow on another device, click \"Allow pairing\" there, then pick it below.")
+		l := widget.NewLabel("None yet. Start Bunshare on another device, click \"Allow pairing\" there, then pick it below.")
 		l.Wrapping = fyne.TextWrapWord
 		rows = append(rows, l)
 	}
@@ -665,9 +665,9 @@ func (t *transferList) badge() {
 
 func failureText(n int) string {
 	if n == 1 {
-		return "A transfer failed. Open the Transfers tab in Burrow to see why."
+		return "A transfer failed. Open the Transfers tab in Bunshare to see why."
 	}
-	return fmt.Sprintf("%d transfers failed. Open the Transfers tab in Burrow to see why.", n)
+	return fmt.Sprintf("%d transfers failed. Open the Transfers tab in Bunshare to see why.", n)
 }
 
 // notify shows a system notification. Only pass it fixed text: some systems
@@ -675,8 +675,8 @@ func failureText(n int) string {
 // crafted to break out of it.
 func notify(text string) {
 	go func() {
-		if err := zenity.Notify(text, zenity.Title("Burrow"), zenity.WarningIcon); err != nil {
-			fyne.Do(func() { fyne.CurrentApp().SendNotification(fyne.NewNotification("Burrow", text)) })
+		if err := zenity.Notify(text, zenity.Title("Bunshare"), zenity.WarningIcon); err != nil {
+			fyne.Do(func() { fyne.CurrentApp().SendNotification(fyne.NewNotification("Bunshare", text)) })
 		}
 	}()
 }
@@ -777,12 +777,12 @@ func size(n int64) string {
 	return fmt.Sprintf("%.0f PB", f/1000)
 }
 
-// Fatal shows why Burrow can't start, then quits.
+// Fatal shows why Bunshare can't start, then quits.
 func Fatal(a fyne.App, err error) {
 	a.Settings().SetTheme(newTheme(false))
-	w := a.NewWindow("Burrow")
+	w := a.NewWindow("Bunshare")
 	w.Resize(fyne.NewSize(520, 220))
-	msg := widget.NewLabel("Burrow can't start: " + err.Error())
+	msg := widget.NewLabel("Bunshare can't start: " + err.Error())
 	msg.Wrapping = fyne.TextWrapWord
 	w.SetContent(container.NewBorder(nil, newButton("Close", nil, a.Quit), nil, nil, msg))
 	w.ShowAndRun()

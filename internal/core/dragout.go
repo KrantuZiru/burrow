@@ -28,7 +28,7 @@ var (
 
 // Dragged is remote files and folders being dragged into another program. That
 // program asks for the contents when it wants them, so nothing is fetched
-// before the drop, and Burrow never learns where they were put.
+// before the drop, and Bunshare never learns where they were put.
 type Dragged struct {
 	n           *Node
 	j           *job
@@ -308,7 +308,7 @@ func (d *Dragged) open(f *DragFile, off int64) error {
 		return errChanged
 	}
 	if off > 0 && resp.Header.Get("X-Offset") != strconv.FormatInt(off, 10) {
-		// Burrow before 0.1.2 always starts at the beginning.
+		// Bunshare before 0.1.2 always starts at the beginning.
 		skip := make([]byte, chunk)
 		for left := off; left > 0; {
 			c, err := f.body.Read(skip[:min(left, chunk)])

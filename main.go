@@ -1,4 +1,4 @@
-// Burrow shares folders between your own devices over the local network.
+// Bunshare shares folders between your own devices over the local network.
 package main
 
 import (
@@ -83,14 +83,14 @@ func main() {
 func folders(appDir string) (data, downloads, name string) {
 	name, _ = os.Hostname()
 	if runtime.GOOS == "android" {
-		return filepath.Join(appDir, "burrow"), "/storage/emulated/0/Download/Burrow", "Android"
+		return filepath.Join(appDir, "burrow"), "/storage/emulated/0/Download/Bunshare", "Android"
 	}
 	data = filepath.Join(appDir, "burrow")
 	if c, err := os.UserConfigDir(); err == nil {
 		data = filepath.Join(c, "Burrow")
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		downloads = filepath.Join(home, "Downloads", "Burrow")
+		downloads = filepath.Join(home, "Downloads", "Bunshare")
 	}
 	return data, downloads, name
 }

@@ -64,10 +64,10 @@ jobs:
             tar czf out/burrow-linux.tar.gz -C in/burrow-linux burrow
           fi
           if [ -d in/burrow-macos ]; then
-            chmod -R +x in/burrow-macos/Burrow.app/Contents/MacOS
-            tar czf out/burrow-macos.tar.gz -C in/burrow-macos Burrow.app
+            chmod -R +x in/burrow-macos/Bunshare.app/Contents/MacOS
+            tar czf out/burrow-macos.tar.gz -C in/burrow-macos Bunshare.app
           fi
-          [ ! -d in/burrow-android ] || cp in/burrow-android/Burrow.apk out/burrow.apk
+          [ ! -d in/burrow-android ] || cp in/burrow-android/Bunshare.apk out/burrow.apk
           (cd out && sha256sum * > SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Burrow ${GITHUB_REF_NAME#v}" --generate-notes \
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Bunshare ${GITHUB_REF_NAME#v}" --generate-notes \
             --notes "**Windows:** burrow.exe. It isn't signed, so if Windows warns about an unknown app, choose More info, then Run anyway. Put it where you want to keep it before the first run. **Linux:** burrow-linux.tar.gz. **Mac:** burrow-macos.tar.gz, one app for Apple-chip and Intel Macs, macOS 12 or newer. It isn't signed by Apple, so the first time, open it, then go to System Settings, Privacy & Security, and choose Open Anyway. Allow it to find devices on your local network when asked."

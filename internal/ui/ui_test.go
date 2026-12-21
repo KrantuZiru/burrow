@@ -91,8 +91,8 @@ func TestBrowseDownloadUpload(t *testing.T) {
 
 	app := test.NewTempApp(t)
 	app.Settings().SetTheme(newTheme(os.Getenv("BURROW_SEGOE") != ""))
-	u := &UI{app: app, node: a, win: app.NewWindow("Burrow")}
-	owner := &UI{app: app, node: b, win: app.NewWindow("Burrow")}
+	u := &UI{app: app, node: a, win: app.NewWindow("Bunshare")}
+	owner := &UI{app: app, node: b, win: app.NewWindow("Bunshare")}
 	fyne.DoAndWait(func() { u.build(); u.win.Show(); owner.build(); owner.win.Show() })
 	a.OnChange, b.OnChange = u.changed, owner.changed
 	a.OnTransferFailed = func() { fyne.Do(func() { u.transfers.unseen++; u.transfers.badge() }) }

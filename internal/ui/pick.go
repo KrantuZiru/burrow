@@ -21,7 +21,7 @@ func (u *UI) pickFolder(title string, then func(dir string)) {
 			} else if l != nil && l.Scheme() == "file" {
 				then(l.Path())
 			} else if l != nil {
-				u.fail(errors.New("Android only lets Burrow use that folder one file at a time, so it can't be picked here"))
+				u.fail(errors.New("Android only lets Bunshare use that folder one file at a time, so it can't be picked here"))
 			}
 		}, u.win)
 	}

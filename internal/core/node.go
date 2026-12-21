@@ -25,7 +25,7 @@ type Options struct {
 	Loopback    bool // for tests: only reachable from this computer, no discovery
 }
 
-// Node is one running copy of Burrow.
+// Node is one running copy of Bunshare.
 type Node struct {
 	// Set before Start. They are called from background goroutines.
 	OnChange         func()
@@ -376,10 +376,10 @@ func (n *Node) AddShare(dir string) (string, error) {
 	if !fi.IsDir() {
 		return "", errors.New("that's not a folder")
 	}
-	// Sharing Burrow's own settings would let a device grant itself access or
+	// Sharing Bunshare's own settings would let a device grant itself access or
 	// copy this device's key.
 	if overlaps(dir, n.dir) {
-		return "", errors.New("that folder contains Burrow's own settings and keys, so it can't be shared. Pick a more specific folder")
+		return "", errors.New("that folder contains Bunshare's own settings and keys, so it can't be shared. Pick a more specific folder")
 	}
 	s := Share{ID: randHex(8), Name: cleanName(filepath.Base(dir)), Path: dir, Access: map[string]string{}}
 	if vol := filepath.VolumeName(dir); strings.TrimRight(dir, `\/`) == vol && vol != "" {

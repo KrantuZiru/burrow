@@ -14,7 +14,7 @@ func TestStoreFiles(t *testing.T) {
 	t.Chdir("../..")
 	dir := t.TempDir()
 	manifest := filepath.Join(dir, "AppxManifest.xml")
-	id := struct{ Name, DisplayName, Publisher, PublisherDisplayName, Version string }{"N", "Burrow", "CN=X", "P", "1.2.3"}
+	id := struct{ Name, DisplayName, Publisher, PublisherDisplayName, Version string }{"N", "Bunshare", "CN=X", "P", "1.2.3"}
 	if err := fillManifest(manifest, id); err != nil {
 		t.Fatal(err)
 	}

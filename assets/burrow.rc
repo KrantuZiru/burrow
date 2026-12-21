@@ -1,15 +1,15 @@
 1 ICON "assets/burrow.ico"
 1 VERSIONINFO
-FILEVERSION 0,1,2,0
-PRODUCTVERSION 0,1,2,0
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "FileDescription", "Burrow"
-      VALUE "ProductName", "Burrow"
-      VALUE "FileVersion", "0.1.2"
+      VALUE "FileDescription", "Bunshare"
+      VALUE "ProductName", "Bunshare"
+      VALUE "FileVersion", "1.0.0"
     END
   END
   BLOCK "VarFileInfo"

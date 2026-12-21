@@ -42,7 +42,7 @@ func autostartFile() (path, content string, err error) {
 	cfg, err := os.UserConfigDir()
 	// Quoting rules of the desktop entry format.
 	esc := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`, `%`, `%%`).Replace(exe)
-	return filepath.Join(cfg, "autostart", "burrow.desktop"), "[Desktop Entry]\nType=Application\nName=Burrow\nExec=\"" + esc + "\" " + HiddenFlag + "\nTerminal=false\n", err
+	return filepath.Join(cfg, "autostart", "burrow.desktop"), "[Desktop Entry]\nType=Application\nName=Bunshare\nExec=\"" + esc + "\" " + HiddenFlag + "\nTerminal=false\n", err
 }
 
 func Autostart() bool {
@@ -51,7 +51,8 @@ func Autostart() bool {
 		return false
 	}
 	b, err := os.ReadFile(p)
-	return err == nil && string(b) == want
+	// Files written before the app was renamed say Burrow.
+	return err == nil && strings.Replace(string(b), "\nName=Burrow\n", "\nName=Bunshare\n", 1) == want
 }
 
 func SetAutostart(on bool) error {

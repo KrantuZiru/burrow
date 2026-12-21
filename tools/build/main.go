@@ -1,4 +1,4 @@
-// Command build makes Burrow for every platform switched on in platforms.json.
+// Command build makes Bunshare for every platform switched on in platforms.json.
 //
 //	go run ./tools/build           build what is switched on and possible here
 //	go run ./tools/build linux     build just this one (it must be switched on)
@@ -60,10 +60,10 @@ var targets = []target{
 		}
 		return ""
 	}, func(out string) error {
-		if err := run(nil, "go", "run", fyneTool, "package", "-os", "android/arm64", "-icon", "internal/ui/icon.png", "-name", "Burrow", "-app-id", appID); err != nil {
+		if err := run(nil, "go", "run", fyneTool, "package", "-os", "android/arm64", "-icon", "internal/ui/icon.png", "-name", "Bunshare", "-app-id", appID); err != nil {
 			return err
 		}
-		return os.Rename("Burrow.apk", filepath.Join(out, "Burrow.apk"))
+		return os.Rename("Bunshare.apk", filepath.Join(out, "Bunshare.apk"))
 	}},
 }
 
@@ -76,7 +76,7 @@ func buildExe(out string) error {
 	return goBuild(filepath.Join(out, "burrow.exe"), "-s -w -H=windowsgui")
 }
 
-// buildMac makes one Burrow.app that runs on both Apple-chip and Intel Macs.
+// buildMac makes one Bunshare.app that runs on both Apple-chip and Intel Macs.
 func buildMac(out string) error {
 	version, err := appVersion()
 	if err != nil {
@@ -100,24 +100,24 @@ func buildMac(out string) error {
 		}
 		slices = append(slices, exe)
 	}
-	exe := filepath.Join(tmp, "Burrow")
+	exe := filepath.Join(tmp, "Bunshare")
 	if err := run(nil, "lipo", append([]string{"-create", "-output", exe}, slices...)...); err != nil {
 		return err
 	}
-	app := filepath.Join(out, "Burrow.app")
+	app := filepath.Join(out, "Bunshare.app")
 	os.RemoveAll(app)
-	os.RemoveAll("Burrow.app")
+	os.RemoveAll("Bunshare.app")
 	if err := run(nil, "go", "run", fyneTool, "package", "-os", "darwin", "-executable", exe, "-icon", "internal/ui/icon.png",
-		"-name", "Burrow", "-app-id", appID, "-app-version", version, "-release"); err != nil {
+		"-name", "Bunshare", "-app-id", appID, "-app-version", version, "-release"); err != nil {
 		return err
 	}
-	if err := os.Rename("Burrow.app", app); err != nil {
+	if err := os.Rename("Bunshare.app", app); err != nil {
 		return err
 	}
 	// macOS asks before an app may talk to other devices on the network; this is the reason it shows.
 	plist := filepath.Join(app, "Contents", "Info.plist")
 	if err := run(nil, "plutil", "-replace", "NSLocalNetworkUsageDescription", "-string",
-		"Burrow finds your other devices on this network and copies files to and from them.", plist); err != nil {
+		"Bunshare finds your other devices on this network and copies files to and from them.", plist); err != nil {
 		return err
 	}
 	// The Info.plist changed after packaging, so seal the app again (no identity: ad hoc).

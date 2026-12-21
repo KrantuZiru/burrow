@@ -1,7 +1,10 @@
-# Burrow
+# Bunshare
 
 Share folders between your own devices, directly over your local network. No
 cloud, no accounts, no Windows file sharing.
+
+It used to be called Burrow, so the files, settings folder and this repository still
+use that name. Old and new copies work together.
 
 ## Download
 
@@ -12,13 +15,13 @@ choose **More info**, then **Run anyway**.
 On Linux: `tar xzf burrow-linux.tar.gz`, then `./burrow`.
 
 On a Mac (macOS 12 or newer, Apple chip or Intel): open `burrow-macos.tar.gz`
-and move **Burrow** to Applications. It isn't signed by Apple, so the first time,
+and move **Bunshare** to Applications. It isn't signed by Apple, so the first time,
 open it, then go to System Settings, **Privacy & Security**, and choose
 **Open Anyway**. When asked, allow it to find devices on your local network.
 
 ## Using it
 
-1. Run Burrow on two devices. The first run asks for a name, and on Windows
+1. Run Bunshare on two devices. The first run asks for a name, and on Windows
    for admin permission once, to add a firewall rule.
 2. On one, click **Allow pairing**. On the other, click **Pair** next to its
    name. Check that both show the same code and confirm on both.
@@ -28,9 +31,9 @@ open it, then go to System Settings, **Privacy & Security**, and choose
 On Windows you can drag files and folders from a device's list onto the desktop,
 an Explorer folder or another program. Tick several to drag them together.
 
-Closing the window leaves Burrow in the tray. Starting it again reopens it.
+Closing the window leaves Bunshare in the tray. Starting it again reopens it.
 **Run on startup** is in Settings and in the tray menu. It starts the copy you
-switched it on from, so put Burrow where you want to keep it first.
+switched it on from, so put Bunshare where you want to keep it first.
 
 ## Choosing platforms
 

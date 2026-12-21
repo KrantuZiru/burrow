@@ -1,4 +1,4 @@
-// Package core is Burrow without a user interface: identity, pairing,
+// Package core is Bunshare without a user interface: identity, pairing,
 // discovery, the encrypted file server, and transfers.
 package core
 

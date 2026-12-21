@@ -25,7 +25,7 @@ Share folders between your own devices, directly over your local network.
 
 **Description**
 
-Burrow moves files between your own computers over your home network. Pick the
+Bunshare moves files between your own computers over your home network. Pick the
 folders to share, pair your devices once, and they show up whenever they're on.
 
 - Works directly between your devices: no account and no cloud
@@ -36,7 +36,7 @@ folders to share, pair your devices once, and they show up whenever they're on.
 - Encrypted connections, only on your local network
 - Sits in the tray and can start with Windows
 
-You need Burrow on both devices. Windows blocks it on networks set to Public,
+You need Bunshare on both devices. Windows blocks it on networks set to Public,
 so set your home network to Private.
 
 **Search terms**: file sharing, file transfer, local network, LAN, share folder, home network
@@ -49,13 +49,13 @@ so set your home network to Private.
 
 **Why it needs runFullTrust** (asked during submission)
 
-Burrow is a Win32 desktop app packaged as MSIX. It reads and writes the folders
+Bunshare is a Win32 desktop app packaged as MSIX. It reads and writes the folders
 the user chooses to share, shows a tray icon, and hands dragged files to Explorer.
 
 **Notes for the reviewer**
 
-Burrow shares files between two PCs on the same local network, so testing a
-transfer takes two PCs, both on a network set to Private. Open Burrow on both. On
+Bunshare shares files between two PCs on the same local network, so testing a
+transfer takes two PCs, both on a network set to Private. Open Bunshare on both. On
 the first choose Allow pairing, on the second choose Pair, compare the codes and
 confirm on both. Then add a folder under Shared folders and give the other device
 access. No account or sign-in is needed. With one PC, the window, settings and

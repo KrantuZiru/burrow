@@ -61,7 +61,7 @@ func (c *peerClient) close()           { c.tr.CloseIdleConnections() }
 
 var errSlow = errors.New("the other device took too long to answer")
 
-var errUnreachable = errors.New("can't reach that device. Check that Burrow is running on it and that its firewall allows Burrow")
+var errUnreachable = errors.New("can't reach that device. Check that Bunshare is running on it and that its firewall allows Bunshare")
 
 const (
 	dialTimeout = 10 * time.Second

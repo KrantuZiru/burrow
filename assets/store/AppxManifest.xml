@@ -23,13 +23,13 @@
       <Extensions>
         <!-- Off until "Run on startup" is switched on. TaskId is also in internal/platform/store_windows.c. -->
         <desktop:Extension Category="windows.startupTask" Executable="burrow.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="Burrow" Enabled="false" DisplayName="Burrow" />
+          <desktop:StartupTask TaskId="Burrow" Enabled="false" DisplayName="{{.DisplayName}}" />
         </desktop:Extension>
       </Extensions>
     </Application>
   </Applications>
   <Extensions>
-    <!-- Never on Public networks. Burrow itself refuses anything from outside the local network. -->
+    <!-- Never on Public networks. Bunshare itself refuses anything from outside the local network. -->
     <desktop2:Extension Category="windows.firewallRules">
       <desktop2:FirewallRules Executable="burrow.exe">
         <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="domainAndPrivate" />

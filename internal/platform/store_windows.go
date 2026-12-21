@@ -77,8 +77,8 @@ func setStoreAutostart(on bool) error {
 	case enabled == on:
 		return nil
 	case s == taskDisabledByUser:
-		return errors.New("Burrow was switched off in Windows' own startup list, so only you can switch it back on: Windows Settings > Apps > Startup")
+		return errors.New("Bunshare was switched off in Windows' own startup list, so only you can switch it back on: Windows Settings > Apps > Startup")
 	default:
-		return errors.New("this PC's administrator decides whether Burrow starts at sign-in")
+		return errors.New("this PC's administrator decides whether Bunshare starts at sign-in")
 	}
 }

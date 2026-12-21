@@ -518,7 +518,7 @@ func (s *settingsTab) checkNetwork() {
 	ready, public := platform.FirewallReady(), platform.PublicNetworks()
 	fyne.Do(func() {
 		if ready {
-			s.fwText.SetText("Burrow is allowed, only from your local network.")
+			s.fwText.SetText("Bunshare is allowed, only from your local network.")
 			s.fwButton.Hide()
 		} else {
 			s.fwText.SetText("Other devices probably can't reach this one yet. Windows will ask for admin permission once.")
@@ -527,7 +527,7 @@ func (s *settingsTab) checkNetwork() {
 		if len(public) > 0 {
 			s.pubText.Show()
 			s.pubText.Importance = widget.WarningImportance
-			s.pubText.SetText("Windows has \"" + strings.Join(public, "\", \"") + "\" set as a Public network, so it blocks Burrow there. " +
+			s.pubText.SetText("Windows has \"" + strings.Join(public, "\", \"") + "\" set as a Public network, so it blocks Bunshare there. " +
 				"If that's your home network, change it to Private in Windows Settings > Network & internet > (your connection) > Properties.")
 		} else {
 			s.pubText.Hide()
@@ -535,13 +535,13 @@ func (s *settingsTab) checkNetwork() {
 	})
 }
 
-// welcome is shown the first time Burrow runs.
+// welcome is shown the first time Bunshare runs.
 func (u *UI) welcome() {
 	name := widget.NewEntry()
 	name.SetText(u.node.Config().Name)
 	start := widget.NewCheck("Run on startup", nil)
 	start.SetChecked(true)
-	items := []fyne.CanvasObject{wrapped("Burrow shares folders between your own devices, directly over your local network. Nothing is shared until you pair a device and give it access."),
+	items := []fyne.CanvasObject{wrapped("Bunshare shares folders between your own devices, directly over your local network. Nothing is shared until you pair a device and give it access."),
 		heading("What should other devices call this one?"), name}
 	if platform.CanAutostart {
 		items = append(items, start)
@@ -549,7 +549,7 @@ func (u *UI) welcome() {
 	if platform.HasFirewall && !platform.FromStore() {
 		items = append(items, wrapped("Next, Windows asks for admin permission once, so your other devices can connect. The rule only covers your local network."))
 	}
-	d := dialog.NewCustomWithoutButtons("Welcome to Burrow", container.NewVBox(items...), u.win)
+	d := dialog.NewCustomWithoutButtons("Welcome to Bunshare", container.NewVBox(items...), u.win)
 	ok := newButton("Continue", nil, func() {
 		d.Hide()
 		u.fail(u.node.SetName(name.Text))

@@ -1,4 +1,4 @@
-// Command icon draws Burrow's icon: rabbit ears poking out of a hole.
+// Command icon draws Bunshare's icon: rabbit ears poking out of a hole.
 package main
 
 import (
