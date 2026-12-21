@@ -6,8 +6,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -141,8 +143,17 @@ func appVersion() (string, error) {
 
 func run(env []string, name string, args ...string) error {
 	c := exec.Command(name, args...)
-	c.Stdout, c.Stderr, c.Env = os.Stdout, os.Stderr, append(os.Environ(), env...)
-	return c.Run()
+	var out bytes.Buffer
+	both := io.MultiWriter(os.Stdout, &out)
+	c.Stdout, c.Stderr, c.Env = both, both, append(os.Environ(), env...)
+	err := c.Run()
+	if err != nil && os.Getenv("GITHUB_ACTIONS") != "" {
+		// An error note shows on the run page without signing in.
+		lines := strings.Split(strings.TrimSpace(strings.ReplaceAll(out.String(), "\r", "")), "\n")
+		note := filepath.Base(name) + ": " + strings.Join(lines[max(0, len(lines)-12):], "\n")
+		fmt.Println("::error::" + strings.NewReplacer("%", "%25", "\n", "%0A").Replace(note))
+	}
+	return err
 }
 
 func goBuild(out, ldflags string) error {

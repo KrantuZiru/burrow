@@ -37,7 +37,7 @@ switched it on from, so put Burrow where you want to keep it first.
 `platforms.json` says what gets built:
 
 ```json
-{ "windows": true, "linux": true, "macos": true, "android": false }
+{ "windows": true, "store": true, "linux": true, "macos": true, "android": false }
 ```
 
 Run `build.cmd` (Windows) or `go run ./tools/build`. Results go to `dist/`.
@@ -45,6 +45,7 @@ Run `build.cmd` (Windows) or `go run ./tools/build`. Results go to `dist/`.
 | Platform | Where it can be built | State |
 |---|---|---|
 | Windows | Windows with Go and gcc | built and tested |
+| Microsoft Store | Windows with Go, gcc and the Windows SDK, or the GitHub workflow | not published yet; see [docs/microsoft-store.md](docs/microsoft-store.md) |
 | Linux | Linux, or the GitHub workflow | built and core tests pass on GitHub; the app itself not tried yet |
 | macOS | a Mac, or the GitHub workflow | one app for Apple-chip and Intel Macs, built on GitHub; not run on a Mac yet |
 | Android | anywhere with the SDK and NDK, or the workflow | experimental, not built or run yet; can't share whole folders from the phone |
@@ -78,6 +79,8 @@ do whatever you allowed it to do. Give "add and delete" access sparingly.
 
 `burrow.log`, in the settings folder, records pairings, uploads, deletes and
 blocked requests.
+
+See also the [privacy policy](PRIVACY.md).
 
 ## Credits
 
