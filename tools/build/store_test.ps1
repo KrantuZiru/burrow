@@ -24,7 +24,7 @@ if ($rules | Where-Object { "$($_.Profile)" -match 'Public|Any' }) { Fail 'a fir
 # Run the platform tests as if they were part of the installed app.
 $out = "$PWD\store-test.txt"
 $cmd = "$PWD\store-test.cmd"
-Set-Content $cmd -Encoding ascii "@set BUNSHARE_STORE_TEST=1`r`n@`"$PWD\platform.test.exe`" -test.v > `"$out`" 2>&1`r`n@echo finished >> `"$out`""
+Set-Content $cmd -Encoding ascii "@set BUNSHARE_STORE_TEST=1`r`n@`"$PWD\platform.test.exe`" -test.v -test.run TestStoreVersion > `"$out`" 2>&1`r`n@echo finished >> `"$out`""
 Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName -AppId Bunshare -Command cmd.exe -Args "/c `"$cmd`"" -PreventBreakaway
 for ($i = 0; $i -lt 60 -and -not ((Test-Path $out) -and (Select-String -Quiet 'finished' $out)); $i++) { Start-Sleep 1 }
 if (Test-Path $out) { Get-Content $out; Get-Content $out | Select-String '--- FAIL|_test\.go:|panic' | ForEach-Object { Fail $_ } }

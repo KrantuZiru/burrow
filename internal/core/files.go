@@ -283,7 +283,7 @@ func randHex(n int) string {
 // receive writes src into dir under name (or "name (2)" if taken) and returns
 // the name used. Existing files are never replaced, and nothing appears under
 // its real name until the size and checksum are right. size -1 means unknown.
-func receive(root *os.Root, dir, name string, src io.Reader, size int64, mod time.Time, wantHash func() string) (string, error) {
+func receive(root *os.Root, dir, name string, src io.Reader, size int64, mod time.Time, intact func(hash.Hash) bool) (string, error) {
 	tmp := filepath.Join(dir, ownPrefix+randHex(8)+".part")
 	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -306,7 +306,7 @@ func receive(root *os.Root, dir, name string, src io.Reader, size int64, mod tim
 	if err != nil {
 		return "", err
 	}
-	if (size >= 0 && n != size) || !sumMatches(h, wantHash()) {
+	if (size >= 0 && n != size) || !intact(h) {
 		return "", errCorrupt
 	}
 	if !mod.IsZero() {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -215,29 +216,94 @@ func (n *Node) work(j *job, run func(j *job) error) {
 	n.changed()
 }
 
-// watched counts progress, and cancels the transfer if it stalls.
+// files copies the files of a folder. Small ones go several at once, because
+// most of their time is spent waiting for the network and the disks.
+type files struct {
+	wg    sync.WaitGroup
+	slots chan struct{}
+	mu    sync.Mutex
+	err   error
+}
+
+const (
+	filesAtOnce = 8
+	smallFile   = 4 << 20
+	tinyFile    = 64 << 10 // cheaper to send than to ask first
+)
+
+func newFiles() *files { return &files{slots: make(chan struct{}, filesAtOnce)} }
+
+func (f *files) stopped() error { f.mu.Lock(); defer f.mu.Unlock(); return f.err }
+
+// copy runs do, now or in the background. An error from it stops the rest.
+func (f *files) copy(size int64, do func() error) error {
+	if size > smallFile {
+		f.wg.Wait()
+	}
+	f.slots <- struct{}{}
+	if err := f.stopped(); err != nil {
+		<-f.slots
+		return err
+	}
+	run := func() {
+		defer func() { <-f.slots }()
+		if err := do(); err != nil {
+			f.mu.Lock()
+			if f.err == nil {
+				f.err = err
+			}
+			f.mu.Unlock()
+		}
+	}
+	if size > smallFile {
+		run()
+		return f.stopped()
+	}
+	f.wg.Go(run)
+	return nil
+}
+
+func (f *files) wait() error { f.wg.Wait(); return f.stopped() }
+
+// watched is a file being sent. It counts progress, and cancels the transfer
+// if it stalls.
 type watched struct {
 	r     io.Reader
 	j     *job
 	timer *time.Timer
 	h     hash.Hash
 	atEOF func(sum string)
+	mu    sync.Mutex
+	n     int64
+	void  bool
 }
 
 func (w *watched) Read(b []byte) (int, error) {
 	c, err := w.r.Read(b)
-	w.timer.Reset(stallTimeout)
-	if c > 0 {
-		w.j.edit(func(t *Transfer) { t.Done += int64(c) })
-		w.j.n.xfer.moved.Add(int64(c))
-		if w.h != nil {
-			w.h.Write(b[:c])
-		}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.void {
+		return 0, net.ErrClosed
 	}
-	if err == io.EOF && w.atEOF != nil {
+	w.timer.Reset(stallTimeout)
+	w.n += int64(c)
+	w.j.edit(func(t *Transfer) { t.Done += int64(c) })
+	w.j.n.xfer.moved.Add(int64(c))
+	w.h.Write(b[:c])
+	if err == io.EOF {
 		w.atEOF(hex.EncodeToString(w.h.Sum(nil)))
 	}
 	return c, err
+}
+
+// undo takes back the progress of an attempt that failed. The connection may
+// still be reading in the background, which must not count any more.
+func (w *watched) undo() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.void = true
+	w.timer.Stop()
+	w.j.edit(func(t *Transfer) { t.Done -= w.n })
 }
 
 var errStalled = errors.New("the connection stalled")
@@ -254,13 +320,11 @@ var retryWaits = []time.Duration{time.Second, 4 * time.Second, 10 * time.Second}
 // from the other device, or a problem with a local file, isn't retried.
 func retry(j *job, do func(again bool) error) error {
 	for i := 0; ; i++ {
-		before := func() (d int64) { j.edit(func(t *Transfer) { d = t.Done }); return }()
 		err := do(i > 0)
 		if err == nil || i == len(retryWaits) || j.ctx.Err() != nil || !retryable(err) {
 			return err
 		}
 		j.n.logf("trying again: %v", err)
-		j.edit(func(t *Transfer) { t.Done = before })
 		select {
 		case <-time.After(retryWaits[i]):
 		case <-j.ctx.Done():
@@ -272,7 +336,8 @@ func retry(j *job, do func(again bool) error) error {
 func retryable(err error) bool {
 	var ae *apiError
 	var pe *os.PathError
-	return !errors.As(err, &ae) && !errors.As(err, &pe) && !errors.Is(err, ErrWrongDevice) && !errors.Is(err, errChanged)
+	var gu gaveUp
+	return !errors.As(err, &gu) && !errors.As(err, &ae) && !errors.As(err, &pe) && !errors.Is(err, ErrWrongDevice) && !errors.Is(err, errChanged)
 }
 
 // fatal reports whether carrying on with the remaining files is pointless.
@@ -325,6 +390,8 @@ func (n *Node) download(j *job, peerID, share, dir string, top Entry) error {
 		return err
 	}
 	j.edit(func(t *Transfer) { t.Sized = true })
+	all := newFiles()
+	defer all.wg.Wait() // before the folder is closed
 	for i := range tree {
 		f := &tree[i]
 		parent := "."
@@ -343,17 +410,23 @@ func (n *Node) download(j *job, peerID, share, dir string, top Entry) error {
 			if e.Dir {
 				continue
 			}
-			if _, err := n.fetch(j, peerID, share, path.Join(f.remote, e.Name), root, f.local, e); err != nil {
-				if fatal(j, err) {
-					return err
+			err := all.copy(e.Size, func() error {
+				if _, err := n.fetch(j, peerID, share, path.Join(f.remote, e.Name), root, f.local, e); err != nil {
+					if fatal(j, err) {
+						return err
+					}
+					j.fail(e.Name, err)
+					return nil
 				}
-				j.fail(e.Name, err)
-				continue
+				j.edit(func(t *Transfer) { t.Files++ })
+				return nil
+			})
+			if err != nil {
+				return err
 			}
-			j.edit(func(t *Transfer) { t.Files++ })
 		}
 	}
-	return nil
+	return all.wait()
 }
 
 // folder is one folder of a remote tree, in an order where parents come first.
@@ -401,37 +474,155 @@ func (n *Node) walk(j *job, peerID, share, from string) ([]folder, error) {
 }
 
 func (n *Node) fetch(j *job, peerID, share, from string, root *os.Root, dir string, e Entry) (name string, err error) {
-	err = retry(j, func(bool) (err error) {
-		name, err = n.fetchOnce(j, peerID, share, from, root, dir, &e)
+	err = retry(j, func(bool) error {
+		r := &remoteFile{n: n, j: j, peerID: peerID, share: share, from: from}
+		defer r.close()
+		err := r.open(0)
+		if err != nil {
+			return err
+		}
+		if r.size != e.Size { // it changed since it was listed
+			j.edit(func(t *Transfer) { t.Total += r.size - e.Size })
+			e.Size = r.size
+		}
+		name, err = receive(root, dir, e.Name, r, r.size, e.ModTime, r.intact)
+		if err != nil {
+			j.edit(func(t *Transfer) { t.Done -= r.pos })
+		}
 		return err
 	})
 	return name, err
 }
 
-func (n *Node) fetchOnce(j *job, peerID, share, from string, root *os.Root, dir string, e *Entry) (string, error) {
-	ctx, timer, stop := stallGuard(j.ctx)
-	defer stop()
-	q := url.Values{"share": {share}, "path": {from}}
+// remoteFile reads a file from another device. If the connection drops it
+// carries on from the same place, as long as the file hasn't changed.
+type remoteFile struct {
+	n                   *Node
+	j                   *job
+	peerID, share, from string
+
+	size  int64
+	mod   string
+	resp  *http.Response
+	ctx   context.Context
+	timer *time.Timer
+	stop  func()
+	pos   int64
+	tail  hash.Hash // of what came after the last interruption, if there was one
+	tries int
+}
+
+// errStartOver means that carrying on isn't possible, but starting again is.
+var errStartOver = errors.New("the file changed while it was being copied")
+
+// gaveUp is a connection problem that has been retried enough already.
+type gaveUp struct{ error }
+
+func (g gaveUp) Unwrap() error { return g.error }
+
+func (r *remoteFile) close() {
+	if r.resp != nil {
+		r.stop()
+		r.resp.Body.Close()
+		r.resp = nil
+	}
+}
+
+func (r *remoteFile) open(off int64) error {
+	r.close()
+	ctx, timer, stop := stallGuard(r.j.ctx)
+	q := url.Values{"share": {r.share}, "path": {r.from}}
+	if off > 0 {
+		q.Set("offset", strconv.FormatInt(off, 10))
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://bunshare/v1/file?"+q.Encode(), nil)
 	if err != nil {
-		return "", err
+		stop()
+		return err
 	}
-	resp, err := n.client(peerID).do(req)
+	resp, err := r.n.client(r.peerID).do(req)
 	if err != nil {
-		return "", causeOf(ctx, err)
+		err = causeOf(ctx, err)
+		stop()
+		return err
 	}
-	defer resp.Body.Close()
+	r.resp, r.ctx, r.timer, r.stop = resp, ctx, timer, stop
 	size, err := strconv.ParseInt(resp.Header.Get("X-Size"), 10, 64)
 	if err != nil || size < 0 {
-		return "", errCorrupt
+		return errCorrupt
 	}
-	if size != e.Size { // it changed since it was listed
-		j.edit(func(t *Transfer) { t.Total += size - e.Size })
-		e.Size = size
+	mod := resp.Header.Get("X-Modified")
+	if off == 0 {
+		r.size, r.mod = size, mod
+		return nil
 	}
-	name, err := receive(root, dir, e.Name, &watched{r: resp.Body, j: j, timer: timer}, size, e.ModTime,
-		func() string { return resp.Trailer.Get("X-Sha256") })
-	return name, causeOf(ctx, err)
+	if size != r.size || mod != r.mod || resp.Header.Get("X-Offset") != strconv.FormatInt(off, 10) {
+		return errStartOver
+	}
+	r.tail = sha256.New()
+	return nil
+}
+
+func (r *remoteFile) Read(b []byte) (int, error) {
+	for {
+		var c int
+		err := net.ErrClosed
+		if r.resp != nil {
+			c, err = r.resp.Body.Read(b)
+			r.timer.Reset(stallTimeout)
+		}
+		if c > 0 {
+			r.pos += int64(c)
+			r.tries = 0
+			r.j.edit(func(t *Transfer) { t.Done += int64(c) })
+			r.n.xfer.moved.Add(int64(c))
+			if r.tail != nil {
+				r.tail.Write(b[:c])
+			}
+			if err != io.EOF {
+				err = nil // a problem shows up again on the next read
+			}
+		}
+		if c > 0 || err == nil || err == io.EOF {
+			return c, err
+		}
+		if r.resp != nil {
+			err = causeOf(r.ctx, err)
+		}
+		if r.pos == 0 || r.j.ctx.Err() != nil {
+			return 0, err
+		}
+		for {
+			if r.tries == len(retryWaits) {
+				return 0, gaveUp{err}
+			}
+			r.n.logf("carrying on with %q: %v", r.from, err)
+			select {
+			case <-time.After(retryWaits[r.tries]):
+			case <-r.j.ctx.Done():
+				return 0, r.j.ctx.Err()
+			}
+			r.tries++
+			if err = r.open(r.pos); err == nil {
+				break
+			}
+			if r.close(); !retryable(err) || err == errStartOver {
+				return 0, err
+			}
+		}
+	}
+}
+
+// intact compares the checksum that follows the contents. After an interruption
+// it only covers the rest, and the encryption already vouched for what came before.
+func (r *remoteFile) intact(whole hash.Hash) bool {
+	if r.resp == nil {
+		return false
+	}
+	if r.tail != nil {
+		whole = r.tail
+	}
+	return sumMatches(whole, r.resp.Trailer.Get("X-Sha256"))
 }
 
 func causeOf(ctx context.Context, err error) error {
@@ -472,6 +663,7 @@ func (n *Node) UploadStream(peerID, share, dir, name string, open func() (io.Rea
 }
 
 func (n *Node) upload(j *job, peerID, share, dir, local string) error {
+	local = filepath.Clean(local) // the walk below compares paths
 	fi, err := os.Stat(local)
 	if err != nil {
 		return err
@@ -497,7 +689,8 @@ func (n *Node) upload(j *job, peerID, share, dir, local string) error {
 	})
 	j.edit(func(t *Transfer) { t.Total = total; t.Sized = true })
 	remote := map[string]string{}
-	return filepath.WalkDir(local, func(p string, d os.DirEntry, err error) error {
+	all := newFiles()
+	err = filepath.WalkDir(local, func(p string, d os.DirEntry, err error) error {
 		if j.ctx.Err() != nil {
 			return j.ctx.Err()
 		}
@@ -530,16 +723,26 @@ func (n *Node) upload(j *job, peerID, share, dir, local string) error {
 			j.fail(d.Name(), errors.New("links and special files are skipped"))
 			return nil
 		}
-		if err := n.sendPath(j, peerID, share, to, p, d.Name()); err != nil {
-			if fatal(j, err) {
-				return err
-			}
-			j.fail(d.Name(), err)
-			return nil
+		size := int64(0)
+		if fi, err := d.Info(); err == nil {
+			size = fi.Size()
 		}
-		j.edit(func(t *Transfer) { t.Files++ })
-		return nil
+		return all.copy(size, func() error {
+			if err := n.sendPath(j, peerID, share, to, p, d.Name()); err != nil {
+				if fatal(j, err) {
+					return err
+				}
+				j.fail(d.Name(), err)
+				return nil
+			}
+			j.edit(func(t *Transfer) { t.Files++ })
+			return nil
+		})
 	})
+	if werr := all.wait(); err == nil {
+		err = werr
+	}
+	return err
 }
 
 func (n *Node) sendPath(j *job, peerID, share, dir, local, name string) error {
@@ -605,9 +808,12 @@ func (n *Node) send(j *job, peerID, share, dir, name string, src io.Reader, size
 	req.ContentLength = -1 // trailers need a chunked body
 	req.Trailer = trailer
 	// Wait for a go-ahead, so a refusal costs one round trip and not the file.
-	req.Header.Set("Expect", "100-continue")
+	if size < 0 || size > tinyFile {
+		req.Header.Set("Expect", "100-continue")
+	}
 	resp, err := n.client(peerID).do(req)
 	if err != nil {
+		body.undo()
 		return causeOf(ctx, err)
 	}
 	resp.Body.Close()

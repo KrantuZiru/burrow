@@ -92,4 +92,7 @@ Art by Arctus (the picture in Settings) and Lilith (the empty screens).
 ## Tests
 
 `go test ./...` runs real devices against each other on loopback, including
-hostile ones.
+hostile ones. `mitm_test.go` puts an attacker between two devices who reads,
+changes, replays and impersonates. Set `BUNSHARE_STRESS=1` for the heavy tests
+(they need about 12 GB of disk space), and use
+`go test -run xxx -bench Speed ./internal/core` to measure speed.

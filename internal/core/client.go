@@ -44,7 +44,7 @@ func (n *Node) newClient(id string, addrs func() []string) *peerClient {
 	c.tr = &http.Transport{
 		DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return c.dial(ctx, conf) },
 		// No Proxy: traffic must stay on the local network.
-		MaxIdleConnsPerHost:   4,
+		MaxIdleConnsPerHost:   maxRunning * filesAtOnce,
 		IdleConnTimeout:       45 * time.Second,
 		ExpectContinueTimeout: 10 * time.Second,
 		WriteBufferSize:       64 << 10,

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"hash"
 	"io"
 	"net"
 	"net/http"
@@ -269,7 +270,7 @@ func (n *Node) servePeer(w http.ResponseWriter, r *http.Request, rc *http.Respon
 			mod = time.UnixMilli(ms)
 		}
 		body := &rollingReader{r: r.Body, ctx: r.Context(), extend: rc.SetReadDeadline}
-		name, err := receive(root, p, q.Get("name"), body, size, mod, func() string { return r.Trailer.Get("X-Sha256") })
+		name, err := receive(root, p, q.Get("name"), body, size, mod, func(h hash.Hash) bool { return sumMatches(h, r.Trailer.Get("X-Sha256")) })
 		if err != nil {
 			n.fileError(w, err)
 			return

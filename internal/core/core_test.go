@@ -29,7 +29,7 @@ import (
 
 // --- helpers ---
 
-func freePort(t *testing.T) int {
+func freePort(t testing.TB) int {
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-func newNode(t *testing.T, name string) *Node {
+func newNode(t testing.TB, name string) *Node {
 	t.Helper()
 	dir := t.TempDir()
 	n, err := New(Options{DataDir: filepath.Join(dir, "data"), Name: name, Port: freePort(t), DownloadDir: filepath.Join(dir, "downloads"), Loopback: true})
@@ -54,7 +54,7 @@ func newNode(t *testing.T, name string) *Node {
 
 func (n *Node) addrT() []string { return []string{fmt.Sprintf("127.0.0.1:%d", n.Port())} }
 
-func pairNodes(t *testing.T, a, b *Node) {
+func pairNodes(t testing.TB, a, b *Node) {
 	t.Helper()
 	b.OnPairRequest = func(r *PairRequest) { r.Answer(true) }
 	b.OpenPairing()
@@ -67,7 +67,7 @@ func pairNodes(t *testing.T, a, b *Node) {
 	}
 }
 
-func shareDir(t *testing.T, owner *Node, peer *Node, level string) (id, dir string) {
+func shareDir(t testing.TB, owner *Node, peer *Node, level string) (id, dir string) {
 	t.Helper()
 	dir = filepath.Join(t.TempDir(), "shared")
 	os.Mkdir(dir, 0o755)
@@ -81,7 +81,7 @@ func shareDir(t *testing.T, owner *Node, peer *Node, level string) (id, dir stri
 	return id, dir
 }
 
-func write(t *testing.T, p string, b []byte) {
+func write(t testing.TB, p string, b []byte) {
 	t.Helper()
 	os.MkdirAll(filepath.Dir(p), 0o755)
 	if err := os.WriteFile(p, b, 0o644); err != nil {
@@ -811,5 +811,26 @@ func TestWorksWithOldCopies(t *testing.T) {
 	n := binary.BigEndian.Uint64(old("burrow pair code v1", "A", "B", "na", "nb")) % 1_000_000
 	if got := pairCode("A", "B", []byte("na"), []byte("nb")); got != fmt.Sprintf("%03d %03d", n/1000, n%1000) {
 		t.Errorf("the pairing code changed: %s", got)
+	}
+}
+
+// Paths from a file picker or a drop can have forward slashes on Windows.
+func TestUploadedFolderKeepsItsShape(t *testing.T) {
+	a, b := newNode(t, "a"), newNode(t, "b")
+	pairNodes(t, a, b)
+	id, dir := shareDir(t, b, a, AccessWrite)
+	src := t.TempDir()
+	write(t, filepath.Join(src, "top", "sub", "f.txt"), []byte("x"))
+	for _, p := range []string{src + "/top", src + "/top/", src + "//./top", filepath.Join(src, "top")} {
+		a.Upload(b.ID(), id, "", []string{p})
+		waitTransfers(t, a)
+	}
+	for _, name := range []string{"top", "top (2)", "top (3)", "top (4)"} {
+		if _, err := os.Stat(filepath.Join(dir, name, "sub", "f.txt")); err != nil {
+			t.Error(err)
+		}
+	}
+	if l, _ := os.ReadDir(dir); len(l) != 4 {
+		t.Errorf("%v", l)
 	}
 }
