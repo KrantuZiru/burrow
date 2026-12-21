@@ -57,7 +57,7 @@ func buildStore(out string) error {
 	if err := os.MkdirAll(filepath.Join(dir, "images"), 0o755); err != nil {
 		return err
 	}
-	if err := buildExe(dir); err != nil {
+	if err := buildExe(dir, "store"); err != nil { // without the updater
 		return err
 	}
 	if err := fill("assets/store/AppxManifest.xml", filepath.Join(dir, "AppxManifest.xml"), id); err != nil {

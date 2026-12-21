@@ -49,6 +49,7 @@ type UI struct {
 	shares    *fyne.Container
 	transfers *transferList
 	settings  *settingsTab
+	updates   *updates
 	pauseItem *fyne.MenuItem
 	startItem *fyne.MenuItem
 	trayMenu  *fyne.Menu
@@ -76,6 +77,7 @@ func Run(a fyne.App, node *core.Node, hidden bool, ready func(show func())) {
 		u.show()
 		u.welcome()
 	}
+	u.updates.start()
 	a.Run()
 }
 
@@ -145,6 +147,7 @@ func (u *UI) build() {
 	u.devices = container.NewVBox()
 	u.shares = container.NewVBox()
 	u.transfers = newTransferList(u)
+	u.updates = newUpdates(u)
 	u.settings = newSettings(u)
 	u.pairNote = widget.NewLabel("")
 	u.pairNote.Wrapping = fyne.TextWrapWord
@@ -187,7 +190,8 @@ func (u *UI) build() {
 	if !fyne.CurrentDevice().IsMobile() { // the window's X only hides Bunshare
 		buttons = append(buttons, newButton("Quit", nil, u.app.Quit))
 	}
-	u.content = container.NewBorder(container.NewVBox(strip(u.title, u.online, buttons...), container.NewGridWrap(fyne.NewSize(1, 2))), nil, nil, nil, u.tabs.build())
+	u.content = container.NewBorder(container.NewVBox(append(append([]fyne.CanvasObject{strip(u.title, u.online, buttons...)}, u.updates.bar()...),
+		container.NewGridWrap(fyne.NewSize(1, 2)))...), nil, nil, nil, u.tabs.build())
 	u.app.Lifecycle().SetOnEnteredForeground(func() { u.focused = true })
 	u.app.Lifecycle().SetOnExitedForeground(func() { u.focused = false })
 

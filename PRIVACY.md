@@ -1,10 +1,20 @@
 # Bunshare privacy policy
 
-Last updated: 20 December 2026
+Last updated: 21 December 2026
 
 Bunshare copies files directly between your own devices on your local network.
 It has no accounts, no ads and no analytics, and its makers run no servers.
-**Nothing about you or your files is sent to the developer or to anyone else.**
+**Nothing about your files or devices is sent to the developer or to anyone else.**
+
+## Checking for updates
+
+The Microsoft Store version never does this, because the Store updates it.
+
+Copies downloaded from GitHub ask GitHub for the newest version when they start and
+once a day, and download it from there if you choose Update. The request says only
+that it comes from Bunshare. As with any website, GitHub sees your IP address, and
+[GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
+covers that. You can switch the daily check off in Settings.
 
 ## What stays on your device
 

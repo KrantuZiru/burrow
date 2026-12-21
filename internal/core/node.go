@@ -474,6 +474,10 @@ func (n *Node) SetSegoeFont(on bool) error {
 	return n.store.Update(func(c *Config) error { c.SegoeFont = on; return nil })
 }
 
+func (n *Node) SetUpdateCheck(on bool) error {
+	return n.store.Update(func(c *Config) error { c.NoUpdateCheck = !on; return nil })
+}
+
 func (n *Node) FinishSetup() error {
 	return n.store.Update(func(c *Config) error { c.SetupDone = true; return nil })
 }

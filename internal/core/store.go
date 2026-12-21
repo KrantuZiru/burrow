@@ -14,7 +14,7 @@ import (
 )
 
 // Version is shown in Settings and used for every platform's package.
-const Version = "1.1.0"
+const Version = "1.2.0"
 
 const DefaultPort = 47800
 
@@ -39,14 +39,15 @@ type Share struct {
 }
 
 type Config struct {
-	Name        string  `json:"name"`
-	Port        int     `json:"port"`
-	DownloadDir string  `json:"download_dir"`
-	Paused      bool    `json:"paused"`
-	SetupDone   bool    `json:"setup_done"`
-	SegoeFont   bool    `json:"segoe_font"` // Segoe UI instead of the classic Windows font
-	Peers       []Peer  `json:"peers"`
-	Shares      []Share `json:"shares"`
+	Name          string  `json:"name"`
+	Port          int     `json:"port"`
+	DownloadDir   string  `json:"download_dir"`
+	Paused        bool    `json:"paused"`
+	SetupDone     bool    `json:"setup_done"`
+	SegoeFont     bool    `json:"segoe_font"` // Segoe UI instead of the classic Windows font
+	NoUpdateCheck bool    `json:"no_update_check"`
+	Peers         []Peer  `json:"peers"`
+	Shares        []Share `json:"shares"`
 }
 
 func (c Config) Peer(id string) *Peer {

@@ -485,17 +485,16 @@ func newSettings(u *UI) *settingsTab {
 	id := widget.NewLabel(u.node.ID())
 	id.Wrapping = fyne.TextWrapBreak
 	id.Selectable = true
-	s.view = container.NewVBox(
+	rows := []fyne.CanvasObject{
 		group("This device's name", container.NewBorder(nil, nil, nil, newButton("Save", nil, saveName), s.name)),
 		group("Downloads go to", container.NewBorder(nil, nil, nil, newButton("Change", nil, func() {
 			u.pickFolder("Choose where downloads go", func(p string) { u.fail(u.node.SetDownloadDir(p)); s.refresh() })
 		}), s.dir)),
 		group("Startup", s.start),
-		look,
-		s.fwBox,
-		group("This device's address", s.addr),
-		group("Key fingerprint", id),
-	)
+	}
+	rows = append(rows, u.updates.settings()...)
+	rows = append(rows, look, s.fwBox, group("This device's address", s.addr), group("Key fingerprint", id))
+	s.view = container.NewVBox(rows...)
 	if fyne.CurrentDevice().IsMobile() { // too narrow for two columns
 		s.view = scrollPage(container.NewVBox(s.view, about()))
 	} else {

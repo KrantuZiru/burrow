@@ -35,6 +35,14 @@ Closing the window leaves Bunshare in the tray. Starting it again reopens it.
 **Run on startup** is in Settings and in the tray menu. It starts the copy you
 switched it on from, so put Bunshare where you want to keep it first.
 
+## Updates
+
+The Windows and Linux downloads look for a new version once a day and show a bar when
+there is one. **Update** downloads it, checks its signature, replaces the program and
+restarts it. On a Mac the bar opens the download page. The daily check can be switched
+off in Settings. The Microsoft Store version has no updater, because the Store updates
+it. Versions before 1.2.0 have to be replaced by hand once.
+
 ## Choosing platforms
 
 `platforms.json` says what gets built:
@@ -75,6 +83,8 @@ The GitHub workflow reads the same file, so the switches work there too.
 - **Received files** are checksummed, never replace an existing file, and are
   never opened. Remote deletes move to a hidden `.bunshare-trash` folder in the
   share. Nothing empties it automatically.
+- **Updates** have to be signed with a key that is only on the developer's PC, not
+  on GitHub, so someone who takes over the GitHub account can't send you a program.
 - Connections from internet addresses are dropped.
 
 It can't protect you from one of your own paired devices being hacked: it could
@@ -84,6 +94,16 @@ do whatever you allowed it to do. Give "add and delete" access sparingly.
 blocked requests.
 
 See also the [privacy policy](PRIVACY.md).
+
+## Making a release
+
+1. Change `Version` in `internal/core/store.go`, push, and wait for the build to pass.
+2. Push a tag such as `v1.2.0`. The workflow publishes the release.
+3. Run `go run ./tools/release sign 1.2.0` on the PC with the signing key, then commit
+   and push `update.signed`. Only now do existing copies see the new version.
+
+The key is `bunshare-signing-key/update.key` in the developer's user folder. Never
+commit it. If it is lost, existing copies can't be updated from inside the app.
 
 ## Credits
 

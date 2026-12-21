@@ -50,7 +50,7 @@ func needCC() string {
 }
 
 var targets = []target{
-	{"windows", "windows-latest", needHost("windows", "Windows"), buildExe},
+	{"windows", "windows-latest", needHost("windows", "Windows"), func(out string) error { return buildExe(out) }},
 	{"store", "windows-latest", canStore, buildStore},
 	{"linux", "ubuntu-22.04", needHost("linux", "Linux"), func(out string) error {
 		return goBuild(filepath.Join(out, "bunshare"), "-s -w")
@@ -69,7 +69,7 @@ var targets = []target{
 	}},
 }
 
-func buildExe(out string) error {
+func buildExe(out string, tags ...string) error {
 	const syso = "bunshare_windows_amd64.syso" // the go tool links this in: icon and version
 	rc := filepath.Join(os.TempDir(), fmt.Sprintf("bunshare-%d.rc", os.Getpid()))
 	defer os.Remove(rc)
@@ -80,7 +80,7 @@ func buildExe(out string) error {
 		return err
 	}
 	defer os.Remove(syso)
-	return goBuild(filepath.Join(out, "bunshare.exe"), "-s -w -H=windowsgui")
+	return goBuild(filepath.Join(out, "bunshare.exe"), "-s -w -H=windowsgui", tags...)
 }
 
 // buildMac makes one Bunshare.app that runs on both Apple-chip and Intel Macs.
@@ -142,8 +142,8 @@ func run(env []string, name string, args ...string) error {
 	return err
 }
 
-func goBuild(out, ldflags string) error {
-	return run([]string{"CGO_ENABLED=1"}, "go", "build", "-trimpath", "-ldflags", ldflags, "-o", out, ".")
+func goBuild(out, ldflags string, tags ...string) error {
+	return run([]string{"CGO_ENABLED=1"}, "go", "build", "-trimpath", "-tags", strings.Join(tags, ","), "-ldflags", ldflags, "-o", out, ".")
 }
 
 func main() {

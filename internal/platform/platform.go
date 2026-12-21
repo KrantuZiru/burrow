@@ -59,8 +59,9 @@ func MoveOldData(dir string) error {
 }
 
 // SingleInstance takes the lock in dir. If another copy already holds it, that
-// copy is asked to show its window and ok is false.
-func SingleInstance(dir string, show func()) (ok bool, err error) {
+// copy is asked to show its window and ok is false. After an update, the previous
+// version gets some time to quit first.
+func SingleInstance(dir string, wait time.Duration, show func()) (ok bool, err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return false, err
 	}
@@ -69,7 +70,11 @@ func SingleInstance(dir string, show func()) (ok bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	if !tryLock(f) {
+	got := tryLock(f)
+	for end := time.Now().Add(wait); !got && time.Now().Before(end); got = tryLock(f) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !got {
 		f.Close()
 		return false, os.WriteFile(ask, nil, 0o600)
 	}

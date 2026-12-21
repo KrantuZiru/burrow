@@ -16,6 +16,11 @@
 1. Change `Version` in `internal/core/store.go` and push.
 2. Download `bunshare-store` from the workflow run, and upload the `bunshare.msix` inside it.
    It isn't signed, because the Store signs it.
+3. In Partner Center, open Bunshare, start an update, replace the package under
+   Packages, fill in "What's new in this version" and submit. Windows then updates
+   everyone's copy by itself.
+
+The Store version is built with the `store` tag, which leaves the updater out.
 
 ## Listing
 

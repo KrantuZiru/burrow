@@ -29,7 +29,7 @@ jobs:
       - shell: bash
         run: |
           set -o pipefail
-          go test ./internal/core ./internal/platform 2>&1 | tee test.log || {
+          go test ./internal/core ./internal/platform ./internal/update ./tools/build 2>&1 | tee test.log || {
             grep -E -- '--- FAIL|_test\.go:[0-9]+|panic:|FAIL' test.log | head -40 | sed 's/^/::error::/'
             exit 1
           }
