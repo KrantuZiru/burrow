@@ -223,6 +223,9 @@ func build(args []string) error {
 		fmt.Printf("%-8s building...\n", t.name)
 		if err := t.build(out); err != nil {
 			fmt.Printf("%-8s failed: %v\n", t.name, err)
+			if os.Getenv("GITHUB_ACTIONS") != "" {
+				fmt.Printf("::error::%s: %v\n", t.name, err)
+			}
 			failed = append(failed, t.name)
 			continue
 		}
