@@ -46,14 +46,8 @@ func needCC() string {
 }
 
 var targets = []target{
-	{"windows", "windows-latest", needHost("windows", "Windows"), func(out string) error {
-		const syso = "burrow_windows_amd64.syso" // the go tool links this in: icon and version
-		if err := run(nil, "windres", "-i", "assets/burrow.rc", "-O", "coff", "-o", syso); err != nil {
-			return err
-		}
-		defer os.Remove(syso)
-		return goBuild(filepath.Join(out, "burrow.exe"), "-s -w -H=windowsgui")
-	}},
+	{"windows", "windows-latest", needHost("windows", "Windows"), buildExe},
+	{"store", "windows-latest", canStore, buildStore},
 	{"linux", "ubuntu-22.04", needHost("linux", "Linux"), func(out string) error {
 		return goBuild(filepath.Join(out, "burrow"), "-s -w")
 	}},
@@ -69,6 +63,15 @@ var targets = []target{
 		}
 		return os.Rename("Burrow.apk", filepath.Join(out, "Burrow.apk"))
 	}},
+}
+
+func buildExe(out string) error {
+	const syso = "burrow_windows_amd64.syso" // the go tool links this in: icon and version
+	if err := run(nil, "windres", "-i", "assets/burrow.rc", "-O", "coff", "-o", syso); err != nil {
+		return err
+	}
+	defer os.Remove(syso)
+	return goBuild(filepath.Join(out, "burrow.exe"), "-s -w -H=windowsgui")
 }
 
 // buildMac makes one Burrow.app that runs on both Apple-chip and Intel Macs.

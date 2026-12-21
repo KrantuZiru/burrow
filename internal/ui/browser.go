@@ -546,7 +546,7 @@ func (u *UI) welcome() {
 	if platform.CanAutostart {
 		items = append(items, start)
 	}
-	if platform.HasFirewall {
+	if platform.HasFirewall && !platform.FromStore() {
 		items = append(items, wrapped("Next, Windows asks for admin permission once, so your other devices can connect. The rule only covers your local network."))
 	}
 	d := dialog.NewCustomWithoutButtons("Welcome to Burrow", container.NewVBox(items...), u.win)

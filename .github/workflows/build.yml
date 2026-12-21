@@ -36,11 +36,14 @@ jobs:
       # Build even when a test failed, to see both problems in one run; the job still fails.
       - if: ${{ !cancelled() }}
         run: go run ./tools/build ${{ matrix.platform }}
+      - if: matrix.platform == 'store'
+        shell: powershell
+        run: ./tools/build/store_test.ps1
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: burrow-${{ matrix.platform }}
-          path: dist/${{ matrix.platform }}
+          path: ${{ matrix.platform == 'store' && 'dist/store/burrow.msix' || format('dist/{0}', matrix.platform) }}
   # Pushing a tag such as v0.1.0 publishes a release with every platform.
   release:
     if: startsWith(github.ref, 'refs/tags/v')

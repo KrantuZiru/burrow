@@ -31,6 +31,9 @@ func autostartCommand() (string, error) {
 }
 
 func Autostart() bool {
+	if FromStore() {
+		return storeAutostart()
+	}
 	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
 	if err != nil {
 		return false
@@ -42,6 +45,9 @@ func Autostart() bool {
 }
 
 func SetAutostart(on bool) error {
+	if FromStore() {
+		return setStoreAutostart(on)
+	}
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
 	if err != nil {
 		return err
@@ -78,6 +84,9 @@ func ruleName(exe string) string { return `name="Burrow - ` + exe + `"` }
 
 // FirewallReady reports whether this exact program has its rule.
 func FirewallReady() bool {
+	if FromStore() {
+		return true // the package brings its own rule
+	}
 	exe, err := exePath()
 	return err == nil && netsh("show rule "+ruleName(exe)) == nil
 }

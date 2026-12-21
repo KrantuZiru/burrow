@@ -29,10 +29,15 @@ func main() {
 		return
 	}
 
+	atSignIn := platform.StartedAtSignIn() // Windows only answers this early on
+
 	a := app.NewWithID("io.github.krantuziru.burrow")
 	a.SetIcon(ui.Icon)
 
 	data, downloads, name := folders(a.Storage().RootURI().Path())
+	if d := platform.StoreDataDir(); d != "" {
+		data = d
+	}
 	if *dataFlag != "" {
 		data = *dataFlag
 	}
@@ -71,7 +76,7 @@ func main() {
 		ui.Fatal(a, err)
 		return
 	}
-	ui.Run(a, node, *hidden, func(s func()) { show = s; close(started) })
+	ui.Run(a, node, *hidden || atSignIn, func(s func()) { show = s; close(started) })
 	node.Stop()
 }
 

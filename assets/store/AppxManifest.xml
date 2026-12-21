@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Microsoft Store package. tools/build fills in the {{...}} parts. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop desktop2 rescap">
+  <Identity Name="{{.Name}}" Publisher="{{.Publisher}}" Version="{{.Version}}.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>{{.DisplayName}}</DisplayName>
+    <PublisherDisplayName>{{.PublisherDisplayName}}</PublisherDisplayName>
+    <Logo>images\store.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources><Resource Language="en-us" /></Resources>
+  <Applications>
+    <Application Id="Burrow" Executable="burrow.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="{{.DisplayName}}" Description="Share folders between your own devices on your local network"
+        BackgroundColor="transparent" Square150x150Logo="images\medium.png" Square44x44Logo="images\small.png" />
+      <Extensions>
+        <!-- Off until "Run on startup" is switched on. TaskId is also in internal/platform/store_windows.c. -->
+        <desktop:Extension Category="windows.startupTask" Executable="burrow.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="Burrow" Enabled="false" DisplayName="Burrow" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Extensions>
+    <!-- Never on Public networks. Burrow itself refuses anything from outside the local network. -->
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="burrow.exe">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="domainAndPrivate" />
+        <desktop2:Rule Direction="in" IPProtocol="UDP" Profile="domainAndPrivate" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+</Package>

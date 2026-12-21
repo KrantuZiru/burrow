@@ -1,5 +1,6 @@
 {
   "windows": true,
+  "store": true,
   "linux": true,
   "macos": true,
   "android": false

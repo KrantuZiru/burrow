@@ -71,6 +71,9 @@ func SetAutostart(on bool) error {
 	return os.WriteFile(p, []byte(content), 0o644)
 }
 
+func FromStore() bool          { return false }
+func StoreDataDir() string     { return "" }
+func StartedAtSignIn() bool    { return false }
 func FirewallReady() bool      { return true }
 func SetupFirewall() error     { return nil }
 func RunFirewallSetup() error  { return nil }
