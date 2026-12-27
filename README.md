@@ -31,6 +31,9 @@ open it, then go to System Settings, **Privacy & Security**, and choose
 On Windows you can drag files and folders from a device's list onto the desktop,
 an Explorer folder or another program. Tick several to drag them together.
 
+On Windows the firewall only lets Bunshare in at the place it was allowed. If you move
+the program, a bar says so; click **Allow** there.
+
 Closing the window leaves Bunshare in the tray. Starting it again reopens it.
 **Run on startup** is in Settings and in the tray menu. It starts the copy you
 switched it on from, so put Bunshare where you want to keep it first.

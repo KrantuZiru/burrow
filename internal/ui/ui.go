@@ -190,7 +190,7 @@ func (u *UI) build() {
 	if !fyne.CurrentDevice().IsMobile() { // the window's X only hides Bunshare
 		buttons = append(buttons, newButton("Quit", nil, u.app.Quit))
 	}
-	u.content = container.NewBorder(container.NewVBox(append(append([]fyne.CanvasObject{strip(u.title, u.online, buttons...)}, u.updates.bar()...),
+	u.content = container.NewBorder(container.NewVBox(append(append([]fyne.CanvasObject{strip(u.title, u.online, buttons...), u.settings.fwBar}, u.updates.bar()...),
 		container.NewGridWrap(fyne.NewSize(1, 2)))...), nil, nil, nil, u.tabs.build())
 	u.app.Lifecycle().SetOnEnteredForeground(func() { u.focused = true })
 	u.app.Lifecycle().SetOnExitedForeground(func() { u.focused = false })

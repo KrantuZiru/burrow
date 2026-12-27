@@ -6,8 +6,10 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
@@ -424,6 +426,9 @@ func (b *browser) askUnpair() {
 
 // --- settings ---
 
+// Replaced in tests.
+var firewallReady, setupFirewall = platform.FirewallReady, platform.SetupFirewall
+
 type settingsTab struct {
 	u               *UI
 	view            fyne.CanvasObject
@@ -432,6 +437,9 @@ type settingsTab struct {
 	fwText, pubText *widget.Label
 	fwButton        *button
 	fwBox           *fyne.Container
+	fwBar           *fyne.Container // on every tab, while other devices can't connect
+	fwAllow         *button
+	checking        sync.Mutex
 	start           *widget.Check
 }
 
@@ -461,6 +469,10 @@ func newSettings(u *UI) *settingsTab {
 		s.start.Hide()
 	}
 
+	s.fwAllow = newButton("Allow", nil, func() { s.setupFirewall() })
+	s.fwAllow.Importance = widget.HighImportance
+	s.fwBar = noticeBar(canvas.NewText("Windows is blocking other devices from connecting to Bunshare", colWhite), s.fwAllow,
+		newButton("Later", nil, func() { s.fwBar.Hide(); u.content.Refresh() }))
 	s.fwText, s.pubText = wrapped(""), wrapped("")
 	s.fwButton = newButton("Allow through firewall", nil, func() { s.setupFirewall() })
 	s.pubText.Hide()
@@ -510,16 +522,25 @@ func (s *settingsTab) refresh() {
 
 func (s *settingsTab) setupFirewall() {
 	s.fwButton.Disable()
+	s.fwAllow.Disable()
 	go func() {
-		err := platform.SetupFirewall()
-		fyne.Do(func() { s.fwButton.Enable(); s.u.fail(err) })
+		err := setupFirewall()
+		fyne.Do(func() { s.fwButton.Enable(); s.fwAllow.Enable(); s.u.fail(err) })
 		s.checkNetwork()
 	}()
 }
 
 func (s *settingsTab) checkNetwork() {
-	ready, public := platform.FirewallReady(), platform.PublicNetworks()
+	s.checking.Lock() // or a slow check could finish last and show old news
+	defer s.checking.Unlock()
+	public := platform.PublicNetworks() // takes a second or so
+	ready := firewallReady()
 	fyne.Do(func() {
+		// The rule is for one file, so it's missing after the program was moved.
+		// The first run asks for it by itself.
+		if s.fwBar.Hidden = ready || !s.u.node.Config().SetupDone; s.u.content != nil {
+			s.u.content.Refresh()
+		}
 		if ready {
 			s.fwText.SetText("Bunshare is allowed, only from your local network.")
 			s.fwButton.Hide()
@@ -536,6 +557,13 @@ func (s *settingsTab) checkNetwork() {
 			s.pubText.Hide()
 		}
 	})
+}
+
+// noticeBar is a line under the title strip, hidden until there's something to say.
+func noticeBar(text *canvas.Text, buttons ...fyne.CanvasObject) *fyne.Container {
+	b := container.NewPadded(container.NewBorder(nil, nil, container.NewPadded(text), container.NewHBox(buttons...)))
+	b.Hide()
+	return b
 }
 
 // welcome is shown the first time Bunshare runs.

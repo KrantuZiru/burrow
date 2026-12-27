@@ -14,7 +14,7 @@ import (
 )
 
 // Version is shown in Settings and used for every platform's package.
-const Version = "1.2.0"
+const Version = "1.2.1"
 
 const DefaultPort = 47800
 

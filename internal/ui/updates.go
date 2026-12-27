@@ -58,8 +58,7 @@ func newUpdates(u *UI) *updates {
 	p.get = newButton("Update", nil, p.update)
 	p.get.Importance = widget.HighImportance
 	later := newButton("Later", nil, func() { p.view.Hide(); u.content.Refresh() })
-	p.view = container.NewPadded(container.NewBorder(nil, nil, container.NewPadded(p.text), container.NewHBox(p.get, later)))
-	p.view.Hide()
+	p.view = noticeBar(p.text, p.get, later)
 	return p
 }
 
